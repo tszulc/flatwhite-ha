@@ -75,6 +75,7 @@ export class FlatwhiteCameraCard extends HTMLElement {
   private nodes: Record<string, HTMLElement> = {};
   private detectButtons: { value: Detect; button: HTMLButtonElement }[] = [];
   private moveButtons: HTMLButtonElement[] = [];
+  private streamLoading = false;
   private stream?: HTMLElement & Record<string, any>;
   private snapshot?: HTMLImageElement;
   private snapTimer?: ReturnType<typeof setInterval>;
@@ -276,6 +277,14 @@ export class FlatwhiteCameraCard extends HTMLElement {
       if (this.stream.hass !== this.data) this.stream.hass = this.data;
       if (this.stream.stateObj !== cam) this.stream.stateObj = cam;
       return;
+    }
+    const loadHelpers = (window as any).loadCardHelpers;
+    if (loadHelpers && !this.streamLoading) {
+      this.streamLoading = true;
+      void loadHelpers().then((helpers: any) => {
+        helpers.createCardElement({ type: 'picture-entity', entity: this.config.entity, camera_view: 'live' });
+        return customElements.whenDefined('ha-camera-stream');
+      }).then(() => { if (this.isConnected) this.update(); }).catch(() => { /* Keep the snapshot fallback if the native stream cannot load. */ });
     }
     if (!this.snapshot) {
       this.snapshot = el('img', 'snapshot');

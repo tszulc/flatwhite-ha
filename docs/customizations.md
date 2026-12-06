@@ -37,3 +37,7 @@ thermostat:
 The standalone card is `custom:flatwhite-thermostat-card` with the same entity and name options. It shows current temperature and humidity, target temperature controls, and supported HVAC modes, presets and fan modes. Temperature changes respect the entity's step and limits; heat/cool ranges keep both bounds. Unsupported controls hide, and disconnected or unavailable entities cannot send commands. Errors are reported without pretending the device changed. Native details remain available.
 
 The card supports the existing appearance, lighting, ordering and room-placement controls. It appears on Home by default and can be placed in a room with `placement.thermostat`.
+
+## Native camera playback
+
+On a fresh dashboard, the camera card loads Home Assistant’s native player through card helpers. A snapshot remains available while it loads, and playback is released when the card moves off screen. No camera privacy, detection or recording settings are changed.
