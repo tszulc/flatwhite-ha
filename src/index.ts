@@ -1,3 +1,4 @@
+import {FlatwhiteHumidifierCard} from './humidifier';
 import {FlatwhiteCoffeeCard} from './coffee';
 import {FlatwhiteHomeCard} from './home';
 import {FlatwhiteTeslaCard} from './tesla';
@@ -22,6 +23,7 @@ if(!customElements.get('flatwhite-energy-card'))customElements.define('flatwhite
 if(!customElements.get('flatwhite-camera-card'))customElements.define('flatwhite-camera-card',FlatwhiteCameraCard);
 if(!customElements.get('flatwhite-weather-card'))customElements.define('flatwhite-weather-card',FlatwhiteWeatherCard);
 if(!customElements.get('flatwhite-thermostat-card'))customElements.define('flatwhite-thermostat-card',FlatwhiteThermostatCard);
+if(!customElements.get('flatwhite-humidifier-card'))customElements.define('flatwhite-humidifier-card',FlatwhiteHumidifierCard);
 if(!customElements.get('flatwhite-home-card'))customElements.define('flatwhite-home-card',FlatwhiteHomeCard);
 const registry=(window as any).customCards||((window as any).customCards=[]);
 if(!registry.some((c:any)=>c.type==='flatwhite-coffee-card'))registry.push({type:'flatwhite-coffee-card',name:'La Marzocco',description:'Micra, original Mini and Mini R. Real finishes and machine controls.',preview:true});
@@ -37,3 +39,5 @@ if(!registry.some((c:any)=>c.type==='flatwhite-weather-card'))registry.push({typ
 if(!registry.some((c:any)=>c.type==='flatwhite-home-card'))registry.push({type:'flatwhite-home-card',name:'Flatwhite Home',description:'A personal Home Assistant dashboard with rooms, lights, listening and coffee.',preview:false});
 
 if(!registry.some((c:any)=>c.type==='flatwhite-thermostat-card'))registry.push({type:'flatwhite-thermostat-card',name:'Thermostat',description:'Temperature, humidity, targets and supported climate controls.',preview:false});
+
+if(!registry.some((c:any)=>c.type==='flatwhite-humidifier-card'))registry.push({type:'flatwhite-humidifier-card',name:'Humidifier',description:'Humidity, target, power and modes.',preview:false});

@@ -11,7 +11,7 @@ import {STELLANTIS,type CarKey,type TeslaConfig} from './tesla';
 export interface Room {id:string;name:string;icon:string;}
 export interface Light {entity:string;name:string;room:string;icon?:string;door?:string;}
 export interface Media {entity:string;name:string;room:string;}
-type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energy'|'camera';
+type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energy'|'camera'|'humidifier';
 /** Select exactly one Home Assistant car device; an unmatched selection never falls back to another car. */
 export interface CarSelection {device:string;}
 export interface Discovered {
@@ -19,6 +19,7 @@ export interface Discovered {
   tesla?:TeslaConfig;vacuum?:string;printer?:{prefix:string;name?:string};dishwasher?:string;
   network?:{ping?:string;speedtest?:string;dns?:string;devices?:{prefix:string;name?:string;icon?:string}[]};
   energy?:EnergySettings;
+  humidifier?:{entity:string;name?:string};
   camera?:{entity:string;prefix?:string;name?:string;events?:string[]};
   placement?:Partial<Record<Card,string>>;
 }
@@ -135,6 +136,8 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
     out.camera={entity:cam,prefix:platform(cam)==='tapo_control'&&m?m[1]:undefined,name:d?.name_by_user||d?.name||undefined,events:events.length?events:undefined};
     place('camera',cam);
   }
+  const humidifier=ids.find(id=>id.startsWith('humidifier.')&&visible(id)&&hass.states[id]?.attributes.device_class!=='dehumidifier');
+  if(humidifier){out.humidifier={entity:humidifier};place('humidifier',humidifier);}
   out.energy=energyFromPreferences(energyPrefs);
   if(Object.keys(placement).length)out.placement=placement;
 

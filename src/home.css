@@ -522,3 +522,5 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .presence-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--well); color: var(--muted); }
 .presence-icon ha-icon { --mdc-icon-size: 20px; }
 .presence-pill.is-home .presence-icon { color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, transparent); }
+
+.bento > flatwhite-humidifier-card { order: 10; }

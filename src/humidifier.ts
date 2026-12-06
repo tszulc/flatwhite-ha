@@ -1,0 +1,91 @@
+import { el, button, connected, emitError, readable, setChildren, setText, fillRanges, syncRange, type Hass } from './types';
+import css from './humidifier.css' with { type: 'text' };
+import glass from './glass.css' with { type: 'text' };
+
+export interface HumidifierConfig { entity: string; name?: string; }
+
+export class FlatwhiteHumidifierCard extends HTMLElement {
+  private root = this.attachShadow({ mode: 'open' });
+  private config: HumidifierConfig = { entity: '' };
+  private data?: Hass;
+  private busy = false;
+  private card = el('article', 'humidifier light');
+  private name = el('h2');
+  private status = el('p', 'status');
+  private current = el('div', 'reading');
+  private power = button('Turn on', 'mdi:power', () => void this.call(this.data?.states[this.config.entity]?.state === 'on' ? 'turn_off' : 'turn_on'));
+  private targetLabel = el('span');
+  private target = el('input');
+  private targetField = el('label', 'field');
+  private mode = el('select');
+  private modeField = el('label', 'field');
+  private error = el('p', 'error');
+
+  constructor() {
+    super();
+    const style = el('style'); style.textContent = css + glass;
+    const titles = el('div', 'titles'); titles.append(this.name, this.status);
+    const header = el('header'); header.append(titles, this.power);
+    this.target.type = 'range'; this.target.step = '1'; this.target.setAttribute('aria-label', 'Target humidity');
+    this.target.addEventListener('input', () => { syncRange(this.target); setText(this.targetLabel, `Target ${this.target.value}%`); });
+    this.target.addEventListener('change', () => {
+      const humidity = this.target.valueAsNumber;
+      if (Number.isFinite(humidity) && humidity >= Number(this.target.min) && humidity <= Number(this.target.max)) void this.call('set_humidity', { humidity });
+    });
+    this.targetField.append(this.targetLabel, this.target);
+    this.modeField.append(el('span', '', 'Mode'), this.mode);
+    this.mode.addEventListener('change', () => {
+      if (this.data?.states[this.config.entity]?.attributes.available_modes?.includes(this.mode.value)) void this.call('set_mode', { mode: this.mode.value });
+    });
+    this.error.setAttribute('role', 'alert'); this.error.hidden = true;
+    this.card.append(header, this.current, this.targetField, this.modeField, this.error);
+    this.root.append(style, this.card);
+  }
+
+  static get observedAttributes() { return ['appearance']; }
+  attributeChangedCallback() {
+    const dark = this.getAttribute('appearance') === 'dark';
+    this.card.classList.toggle('dark', dark); this.card.classList.toggle('light', !dark);
+  }
+  setConfig(config: HumidifierConfig) {
+    if (!config.entity?.startsWith('humidifier.')) throw new Error('Set a humidifier entity, e.g. humidifier.master_bedroom.');
+    this.config = { ...config }; this.update();
+  }
+  set hass(value: Hass) { this.data = value; this.update(); }
+  getCardSize() { return 3; }
+  static getStubConfig(hass: Hass) { return { entity: Object.keys(hass.states).find(id => id.startsWith('humidifier.')) || 'humidifier.master_bedroom' }; }
+
+  private async call(service: string, data: Record<string, unknown> = {}) {
+    const entity = this.data?.states[this.config.entity];
+    if (this.busy || !connected(this.data) || !entity || !['on', 'off'].includes(entity.state)) return;
+    this.busy = true; this.error.hidden = true; this.update();
+    try { await this.data!.callService('humidifier', service, { entity_id: this.config.entity, ...data }); }
+    catch (err) {
+      const message = `The humidifier didn't respond: ${(err as Error)?.message || 'try again'}`;
+      setText(this.error, message); this.error.hidden = false; emitError(this, message);
+    } finally { this.busy = false; this.update(); }
+  }
+
+  private update() {
+    const entity = this.data?.states[this.config.entity];
+    const a = entity?.attributes || {};
+    const online = connected(this.data) && !!entity && ['on', 'off'].includes(entity.state);
+    const on = entity?.state === 'on';
+    setText(this.name, this.config.name || a.friendly_name || 'Humidifier');
+    setText(this.status, !online ? 'Unavailable' : !on ? 'Off' : readable(a.action || 'on'));
+    this.power.disabled = !online || this.busy;
+    this.power.setAttribute('aria-label', on ? 'Turn off' : 'Turn on'); this.power.title = on ? 'Turn off' : 'Turn on';
+    this.power.setAttribute('aria-pressed', String(on)); this.power.classList.toggle('on', on);
+    setText(this.current, online && typeof a.current_humidity === 'number' && Number.isFinite(a.current_humidity) ? `${a.current_humidity}%` : '—');
+    this.current.setAttribute('aria-label', 'Current humidity');
+    const target = typeof a.humidity === 'number' && Number.isFinite(a.humidity);
+    this.targetField.hidden = !target;
+    this.target.min = String(a.min_humidity ?? 0); this.target.max = String(a.max_humidity ?? 100);
+    if (this.root.activeElement !== this.target) { this.target.value = String(target ? a.humidity : 0); setText(this.targetLabel, target ? `Target ${a.humidity}%` : 'Target humidity'); fillRanges(this.root); }
+    this.target.disabled = !online || this.busy;
+    const modes: string[] = Array.isArray(a.available_modes) ? a.available_modes.filter((v: unknown) => typeof v === 'string') : [];
+    this.modeField.hidden = !(Number(a.supported_features) & 1) || !modes.length;
+    setChildren(this.mode, JSON.stringify(modes), () => modes.map(value => { const o = el('option', '', readable(value)); o.value = value; return o; }));
+    this.mode.value = a.mode || ''; this.mode.disabled = !online || this.busy;
+  }
+}

@@ -1,0 +1,72 @@
+import { afterAll, afterEach, expect, test } from 'bun:test';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import type { Hass } from '../src/types';
+GlobalRegistrator.register({ url: 'http://localhost/' });
+afterAll(() => GlobalRegistrator.unregister());
+afterEach(() => document.body.replaceChildren());
+const { FlatwhiteHumidifierCard } = await import('../src/humidifier');
+const { discover } = await import('../src/discover');
+customElements.define('fw-humidifier-test', FlatwhiteHumidifierCard);
+const id = 'humidifier.master_bedroom_master_bedroom_humidifier';
+function setup(state = 'on', attributes = {}) {
+  const calls: unknown[][] = [];
+  const hass: Hass = {
+    states: { [id]: { entity_id: id, state, attributes: { friendly_name: 'Master bedroom humidifier', current_humidity: 41, humidity: 50, min_humidity: 30, max_humidity: 80, supported_features: 1, available_modes: ['auto', 'sleep'], mode: 'auto', ...attributes } } },
+    entities: { [id]: { device_id: 'humidifier' } }, devices: { humidifier: { area_id: 'master_bedroom' } },
+    areas: { master_bedroom: { area_id: 'master_bedroom', name: 'Master bedroom' } },
+    callService: async (...args) => { calls.push(args); },
+  };
+  const card = document.createElement('fw-humidifier-test') as FlatwhiteHumidifierCard;
+  card.setConfig({ entity: id }); card.hass = hass; document.body.append(card);
+  return { card, root: card.shadowRoot!, hass, calls };
+}
+test('discovers the humidifier and its bedroom; honours exclusions and hidden entities', () => {
+  const { hass } = setup();
+  expect(discover(hass).humidifier).toEqual({ entity: id });
+  expect(discover(hass).placement?.humidifier).toBe('master_bedroom');
+  expect(discover(hass).rooms?.[0].id).toBe('master_bedroom');
+  expect(discover(hass, [id]).humidifier).toBeUndefined();
+  expect(discover(hass, ['master_bedroom']).placement?.humidifier).toBeUndefined();
+  hass.entities = { [id]: { hidden: true } };
+  expect(discover(hass).humidifier).toBeUndefined();
+});
+test('power, target and mode call the humidifier services', async () => {
+  const { root, calls } = setup();
+  expect(root.querySelector('.reading')?.textContent).toBe('41%');
+  root.querySelector('button')!.click(); await Promise.resolve();
+  const range = root.querySelector('input')!;
+  expect([range.min, range.max]).toEqual(['30', '80']);
+  range.value = '55'; range.dispatchEvent(new Event('change')); await Promise.resolve();
+  const mode = root.querySelector('select')!;
+  mode.value = 'sleep'; mode.dispatchEvent(new Event('change')); await Promise.resolve();
+  expect(calls).toEqual([
+    ['humidifier', 'turn_off', { entity_id: id }],
+    ['humidifier', 'set_humidity', { entity_id: id, humidity: 55 }],
+    ['humidifier', 'set_mode', { entity_id: id, mode: 'sleep' }],
+  ]);
+});
+test('off can turn on; unavailable and disconnected controls are disabled', async () => {
+  const { card, root, calls, hass } = setup('off');
+  root.querySelector('button')!.click(); await Promise.resolve();
+  expect(calls[0]?.[1]).toBe('turn_on');
+  hass.states[id].state = 'unavailable'; card.hass = hass;
+  expect(root.querySelector('button')!.disabled).toBe(true);
+  expect(root.querySelector('input')!.disabled).toBe(true);
+  hass.states[id].state = 'on'; hass.connection = { connected: false }; card.hass = hass;
+  expect(root.querySelector('select')!.disabled).toBe(true);
+});
+test('missing readings and modes do not invent values; updates keep nodes stable', () => {
+  const { card, root, hass } = setup('on', { humidity: null, current_humidity: null, supported_features: 0 });
+  expect(root.querySelector('.reading')?.textContent).toBe('—');
+  expect((root.querySelector('input')!.parentElement!).hidden).toBe(true);
+  expect((root.querySelector('select')!.parentElement!).hidden).toBe(true);
+  const node = root.querySelector('h2'); card.hass = { ...hass };
+  expect(root.querySelector('h2')).toBe(node);
+});
+test('service failure is visible and allows retry', async () => {
+  const { card, root, hass } = setup();
+  hass.callService = async () => { throw new Error('Device offline'); }; card.hass = hass;
+  root.querySelector('button')!.click(); await Promise.resolve();
+  expect(root.querySelector('.error')?.textContent).toContain('Device offline');
+  expect(root.querySelector('button')!.disabled).toBe(false);
+});

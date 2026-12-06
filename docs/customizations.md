@@ -62,4 +62,32 @@ Home shows the entity’s friendly name and Home or Away status. Missing, unknow
 
 This port is based on upstream `1.5.0-beta.4` and retains its camera discovery, car selection, and solar/battery energy-flow features. The older locally deployed bundle remains unchanged until a build from this branch is installed. No credentials, camera images, or Home Assistant state exports are needed in the repository.
 
-Validation uses `npm run check`, `TZ=Europe/Dublin bun test`, and `bun run build`. The timezone is required for upstream daylight-saving tests. Build output is ignored by Git; release/deployment is a separate step.
+## Build and release version 1.6.0
+
+The humidifier card is included in fork version `1.6.0`, following `1.5.0`. The release tag must be exactly `v1.6.0`: the release workflow checks it against `package.json` and rejects a mismatch. No dependency versions change.
+
+Build and validate from the repository root with Bun:
+
+```bash
+bun install --frozen-lockfile
+bun run check
+bun run test
+bun run build
+```
+
+The test script sets `TZ=Europe/Dublin` for upstream daylight-saving tests. The build produces `dist/flatwhite-home.js`, the single dashboard bundle; it is ignored by Git.
+
+After this PR is merged into `main`, release the merged commit:
+
+```bash
+git switch main
+git pull --ff-only origin main
+git tag v1.6.0
+git push origin v1.6.0
+```
+
+The tag triggers `.github/workflows/release.yml`, which checks the version, runs type-checking, tests and the build, then creates the GitHub release with `flatwhite-home.js` attached. Publishing a GitHub release for the same tag also triggers that workflow. The fork skips npm publishing; the upstream npm package and jsDelivr URL do not contain these fork changes.
+
+For HACS, use the `tszulc/flatwhite-ha` custom dashboard repository and install its `1.6.0` release once available. The fork's HACS validation currently requires valid repository topics and GitHub issues to be enabled; these are repository settings, not bundle build failures.
+
+For a manual install, copy the built or released `flatwhite-home.js` to `config/www/flatwhite-home/flatwhite-home.js`. Set the JavaScript module resource URL to `/local/flatwhite-home/flatwhite-home.js?v=1.6.0` and reload the dashboard so clients fetch the new bundle. Keep the existing dashboard YAML, adding the humidifier entity and its placement as shown in the main README. Building or merging alone does not update the running Home Assistant dashboard.
