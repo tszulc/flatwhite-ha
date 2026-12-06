@@ -8,7 +8,7 @@ export interface EnergySources {
 }
 export interface PowerSource { entity?: string; terms?: { entity: string; factor: number }[]; }
 export interface EnergyFlowConfig { solar?: string; battery?: string; battery_level?: string; charger?: string; }
-export interface EnergySettings { statistic: string; cost?: string; power?: string; sources: EnergySources; }
+export interface EnergySettings { statistics?: string[]; bands?: boolean; statistic: string; cost?: string; power?: string; sources: EnergySources; }
 const ids = (...v: unknown[]) => [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x))];
 const emptySources = (): EnergySources => ({ grid: [], export: [], solar: [], discharge: [], charge: [], devices: [], live: { grid: [], solar: [], battery: [], home: [], levels: [] } });
 
@@ -46,7 +46,10 @@ export function energyFromPreferences(prefs: any): EnergySettings | undefined {
   }
   for (const k of ['grid', 'export', 'solar', 'discharge', 'charge'] as const) sources[k] = ids(...sources[k]);
   sources.devices = (prefs?.device_consumption || []).filter((d: any) => d.stat_consumption).map((d: any) => ({ statistic: d.stat_consumption, name: d.name || d.stat_consumption, power: d.stat_rate }));
-  if (!sources.grid.length) return undefined;
+  if (!sources.grid.length) {
+    const statistics = ids(...(prefs?.device_consumption || []).filter((d: any) => !d.included_in_stat).map((d: any) => d.stat_consumption));
+    return statistics.length ? { statistic: statistics[0], statistics, bands: false, sources } : undefined;
+  }
   return { statistic: sources.grid[0], cost, power: sources.live.grid.length === 1 ? power : undefined, sources };
 }
 

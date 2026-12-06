@@ -17,3 +17,9 @@ network:
 ```
 
 Without Speedtest, the three counters show DNS queries, blocked percentage and Pi-hole clients. Missing readings stay unavailable. The router count is not an internet connectivity check. Pause uses Pi-hole's disable action with a five-minute duration; disconnected or unavailable controls are disabled. Existing Ping, Speedtest, Technitium and Tailscale options continue to work.
+
+## Electricity without a whole-home meter
+
+When Energy settings have individual device meters and no grid meter, Flatwhite combines unique top-level device statistics. Meters marked as included in another meter are excluded from the total. The card labels these totals as **monitored devices only**, disables tariff bands and historical comparisons, and does not show a whole-home flow diagram. Missing or invalid readings are not treated as zero.
+
+A configured grid meter still takes precedence, including upstream solar, export and battery flows. Device mode shows the newest partial or zero-use day; delayed grid meters keep the existing complete-day preference.

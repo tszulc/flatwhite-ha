@@ -19,6 +19,8 @@ export interface EnergyConfig {
   name?: string;
   /** Statistic id or sensor of the grid consumption in kWh, e.g. the one chosen in Settings → Energy. */
   statistic: string;
+  /** Individual-device meters; available readings are combined, not whole-home usage. */
+  statistics?: string[];
   /** Statistic id or sensor of the cost of that consumption. */
   cost?: string;
   /** Live power sensor (W or kW). */
@@ -69,7 +71,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
 
   setConfig(config: EnergyConfig) {
     if (!config?.statistic) throw Error('Set statistic to your grid consumption (as chosen in Settings → Energy).');
-    const changed = config.statistic !== this.config.statistic || config.cost !== this.config.cost;
+    const changed = config.statistic !== this.config.statistic || config.cost !== this.config.cost || JSON.stringify(config.statistics) !== JSON.stringify(this.config.statistics);
     this.config = { ...config };
     if (changed) { this.fetchedAt = 0; this.hourly = []; this.daily = []; this.costDaily = []; this.windows.clear(); this.dailyFrom = 0; }
     this.build();
@@ -178,7 +180,8 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     this.nodes.empty = el('p', 'empty');
     this.nodes.flowHost = el('div', 'flow-host');
     const gridLabel = el('h3', 'grid-label', 'Grid import'); this.nodes.gridLabel=gridLabel;
-    card.append(head, controls, this.nodes.flowHost, gridLabel, summary, hours, range, this.nodes.empty);
+    this.nodes.coverage = el('p', 'coverage');
+    card.append(head, controls, this.nodes.flowHost, gridLabel, summary, hours, range, this.nodes.empty, this.nodes.coverage);
     // A tap anywhere outside the bars clears the reading.
     card.addEventListener('click', e => {
       if (this.selected === undefined) return;
@@ -198,7 +201,17 @@ export class FlatwhiteEnergyCard extends HTMLElement {
 
   /** Long-term statistics for a statistic id, or for a sensor's own statistics. */
   private async stats(id: string, period: 'hour' | 'day', from: number, to: number): Promise<Point[]> {
-    const res = await this.data!.callWS!({ type: 'recorder/statistics_during_period', start_time: new Date(from).toISOString(), end_time: new Date(to).toISOString(), statistic_ids: [id], period, types: ['change'], units: { energy: 'kWh' } });
+    const ids = [...new Set(id === this.config.statistic && this.config.statistics?.length ? this.config.statistics : [id])];
+    const res = await this.data!.callWS!({ type: 'recorder/statistics_during_period', start_time: new Date(from).toISOString(), end_time: new Date(to).toISOString(), statistic_ids: ids, period, types: ['change'], units: { energy: 'kWh' } });
+    if (this.config.statistics?.length && id === this.config.statistic) {
+      const totals = new Map<number, number>();
+      for (const source of ids) for (const p of res?.[source] || []) {
+        const start = typeof p.start === 'number' ? p.start : Date.parse(p.start);
+        const change = typeof p.change === 'number' ? p.change : NaN;
+        if (Number.isFinite(start) && Number.isFinite(change) && change >= 0) totals.set(start, (totals.get(start) || 0) + change);
+      }
+      return [...totals].sort(([a], [b]) => a - b).map(([start, change]) => ({ start, change }));
+    }
     return (res?.[id] || []).filter((p: any) => p.change !== null && p.change !== undefined && Number.isFinite(Number(p.change))).map((p: any) => ({ start: typeof p.start === 'number' ? p.start : Date.parse(p.start), change: Number(p.change) }));
   }
 
@@ -216,7 +229,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
       ]);
       this.hourly = hourly; this.daily = daily; this.costDaily = costDaily; this.failed = ''; this.dailyFrom = addDays(today, -70);
       // Past windows don't change; refetch the shown one in the background only if it reaches the last few days.
-      const anchor = anchorDay(this.hourly, this.daily);
+      const anchor = anchorDay(this.hourly, this.daily, !!this.config.statistics?.length);
       if (anchor && (this.view !== 'day' || this.offset > 0)) {
         const r = this.shownRange(anchor.day);
         if (r.to > addDays(today, -4)) void this.loadWindow(r.from, r.to, true);
@@ -259,7 +272,9 @@ export class FlatwhiteEnergyCard extends HTMLElement {
   private update() {
     if (!this.nodes.card) return;
     setText(this.nodes.name, this.config.name || 'Electricity');
-    if(this.nodes.gridLabel)setText(this.nodes.gridLabel,this.config.sources&&this.config.sources.grid.length>1?'Grid import · primary meter':'Grid import');
+    this.nodes.coverage.hidden = !this.config.statistics?.length;
+    setText(this.nodes.coverage, this.config.statistics?.length ? 'Monitored devices only · totals include available readings, not whole-home consumption.' : '');
+    if(this.nodes.gridLabel)setText(this.nodes.gridLabel,this.config.statistics?.length?'Monitored devices':this.config.sources&&this.config.sources.grid.length>1?'Grid import · primary meter':'Grid import');
     const watts = this.data ? powerWatts(this.data,this.config.power) : undefined;
     this.nodes.live.hidden = watts === undefined;
     if (watts !== undefined) setText(this.nodes.liveValue, `${powerLabel(watts,this.locale())}${watts < 0 ? ' out' : ' now'}`);
@@ -275,7 +290,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     if (!b || !Number.isFinite(t)) return;
     if (this.selected !== t) { this.selected = t; this.render(); return; }
     if (kind === 'hour') { this.selected = undefined; this.render(); return; }
-    const anchor = anchorDay(this.hourly, this.daily);
+    const anchor = anchorDay(this.hourly, this.daily, !!this.config.statistics?.length);
     if (!anchor) return;
     let back = 0;
     while (addDays(t, back) < anchor.day) back++;
@@ -337,7 +352,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
 
     // How it compares with the period before, by daily average so gaps don't skew it.
     const pct = comparePct(sum, before);
-    n.compare.hidden = pct === null;
+    n.compare.hidden = !!this.config.statistics?.length || pct === null;
     if (pct !== null) {
       const what = `the previous ${count} days`;
       setText(n.compare, Math.abs(pct) < 5 ? `About the same as ${what}` : `${Math.abs(pct)}% ${pct < 0 ? 'below' : 'above'} ${what}`);
@@ -432,9 +447,9 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     const n = this.nodes;
     if (!n.card) return;
     this.heldHeight = n.card.offsetHeight;
-    const anchor = anchorDay(this.hourly, this.daily);
+    const anchor = anchorDay(this.hourly, this.daily, !!this.config.statistics?.length);
     const sources = this.config.sources;
-    const enhanced = !!this.config.flow || !!(sources && (sources.solar.length || sources.discharge.length || sources.charge.length || sources.export.length || sources.devices.length));
+    const enhanced = !this.config.statistics?.length && (!!this.config.flow || !!(sources && (sources.solar.length || sources.discharge.length || sources.charge.length || sources.export.length || sources.devices.length)));
     n.flowHost.hidden = !enhanced;
     if (enhanced && this.data) {
       if (!this.flowView) { this.flowView = new EnergyFlow(); n.flowHost.append(this.flowView.element); }
@@ -445,7 +460,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     card.toggleAttribute('data-empty', !anchor);
     if (!anchor) {
       setText(n.when, this.fetching || !this.fetchedAt ? 'Reading the meter…' : '');
-      setText(n.empty, this.failed || (this.fetching || !this.fetchedAt ? '' : 'No readings yet. Meters that report through ESB Networks arrive a day or two late, so check back tomorrow.'));
+      setText(n.empty, this.failed || (this.fetching || !this.fetchedAt ? '' : this.config.statistics?.length ? 'No readings yet for the monitored devices.' : 'No readings yet. Meters that report through ESB Networks arrive a day or two late, so check back tomorrow.'));
       return;
     }
     const locale = this.locale();
@@ -480,7 +495,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     setText(n.kwh, fmt(dayTotal));
     const before = this.daily.filter(d => { const s = startOfDay(d.start); return s < day && s >= day - 28 * DAY && d.change > 0; }).map(d => d.change);
     const usual = median(before);
-    n.compare.hidden = !complete || before.length < 5 || !usual;
+    n.compare.hidden = !!this.config.statistics?.length || !complete || before.length < 5 || !usual;
     if (!n.compare.hidden) {
       const pct = Math.round((dayTotal / usual - 1) * 100);
       setText(n.compare, Math.abs(pct) < 5 ? `About your usual ${fmt(usual)} kWh` : `${Math.abs(pct)}% ${pct < 0 ? 'below' : 'above'} your usual ${fmt(usual)} kWh`);
@@ -525,7 +540,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     const { month, last } = mtd;
     const name = new Intl.DateTimeFormat(locale, { month: 'long' }).format(day);
     const pct = last ? Math.round((month / last - 1) * 100) : 0;
-    const vs = last ? (Math.abs(pct) < 3 ? 'same as last month' : `${Math.abs(pct)}% ${pct < 0 ? 'less' : 'more'} than last month`) : '';
+    const vs = last && !this.config.statistics?.length ? (Math.abs(pct) < 3 ? 'same as last month' : `${Math.abs(pct)}% ${pct < 0 ? 'less' : 'more'} than last month`) : '';
     const value = `${fmt(month, 0)} kWh`;
     setChildren(n.month, JSON.stringify([name, value, vs]), () => [el('span', 'month-name', name), el('span', 'month-value', value), ...(vs ? [el('span', 'month-compare', vs)] : [])]);
   }

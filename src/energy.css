@@ -174,3 +174,5 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   .view { padding: 0 10px; }
   .step { width: 32px; height: 32px; }
 }
+
+.coverage { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
