@@ -29,7 +29,7 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .status { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .camera.alert .status { color: var(--warning); }
 
-.privacy {
+.privacy, .open-camera {
   display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 8px 13px;
   font-size: 12.5px; font-weight: 650; color: var(--fg); background: var(--well);
 }

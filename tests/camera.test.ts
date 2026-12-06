@@ -213,4 +213,11 @@ describe('Camera card', () => {
     } finally { (window as any).loadCardHelpers = before; }
   });
 
+  test('any camera opens native details from its labelled button and picture', () => {
+    const {card,root}=setup(); const ids: string[]=[];
+    card.addEventListener('hass-more-info',(event: any)=>ids.push(event.detail.entityId));
+    q(root,'[aria-label="Open camera details"]').click(); q(root,'.view').click();
+    expect(ids).toEqual([card.config.entity,card.config.entity]);
+  });
+
 });
