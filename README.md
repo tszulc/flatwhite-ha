@@ -322,3 +322,7 @@ Flatwhite is free and made in my spare time. If it made your home a little nicer
 ## License
 
 MIT. Product names and trademarks belong to their owners. This project isn't affiliated with Apple, La Marzocco, Tesla, Dreame/Mova, Bosch, LG, Sonos or Home Assistant.
+
+## Fork customizations
+
+See [dashboard customizations](docs/customizations.md) for Pi-hole/router telemetry, monitored-device electricity, thermostat controls, camera refinements, presence pills, and the [Test2 Home example](examples/test2-home.yaml).

@@ -55,3 +55,11 @@ people:
 ```
 
 Home shows the entity’s friendly name and Home or Away status. Missing, unknown, unavailable or disconnected tracking shows Unavailable. Tapping a pill opens native person details. Pills retain their position when light, media or other activities change, and remain visible even if there are no other activities. Room pages omit them.
+
+## Test2 configuration
+
+[The Test2 Home card example](../examples/test2-home.yaml) records the instance’s entity mappings and saved ordering: thermostat beside weather, Rooms in the next row, and camera beside Network. Replace the entity IDs and room names when using it elsewhere. The separate Daily controls view uses native Home Assistant cards and is not part of this Home card example.
+
+This port is based on upstream `1.5.0-beta.4` and retains its camera discovery, car selection, and solar/battery energy-flow features. The older locally deployed bundle remains unchanged until a build from this branch is installed. No credentials, camera images, or Home Assistant state exports are needed in the repository.
+
+Validation uses `npm run check`, `TZ=Europe/Dublin bun test`, and `bun run build`. The timezone is required for upstream daylight-saving tests. Build output is ignored by Git; release/deployment is a separate step.

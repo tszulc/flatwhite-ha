@@ -1,0 +1,52 @@
+# Home view card used by Test2. Entity IDs and areas belong to this HA instance.
+# Add this card to a panel view; it is not a complete dashboard export.
+type: custom:flatwhite-home-card
+camera:
+  entity: camera.amcrest_camera
+  name: Garage camera
+  events:
+    - binary_sensor.amcrest_camera_motion_detected
+placement:
+  camera: garage
+network:
+  pi_hole:
+    switch: switch.pi_hole
+    queries: sensor.pi_hole_dns_queries
+    blocked_percentage: sensor.pi_hole_ads_percentage_blocked
+    clients: sensor.pi_hole_seen_clients
+  connected_devices: sensor.asus_rog_gt_ax11000_devices_connected
+thermostat:
+  entity: climate.thermostat_nativezone
+  name: Thermostat
+people:
+  - person.tymotheos
+  - person.brenna
+customise:
+  overview:
+    hidden:
+      - lights
+    order:
+      - weather
+      - thermostat
+      - rooms
+      - media
+      - coffee
+      - tv
+      - lights
+      - network
+      - camera
+      - dishwasher
+      - tesla
+      - vacuum
+      - printer
+      - energy
+  rooms:
+    order:
+      - master_bedroom
+      - living_room
+      - kitchen
+      - dining_room
+      - back_entry
+      - stairs
+      - basement_stairs
+      - garage
