@@ -124,7 +124,7 @@ flatwhite-coffee-card, .media-card { min-height: 380px; }
 .bento > .media-card { order: 3; } .bento > flatwhite-coffee-card { order: 4; } .bento > flatwhite-tv-card { order: 5; }
 .bento > .lights-section { order: 6; }
 .bento > flatwhite-dishwasher-card { order: 7; } .bento > flatwhite-tesla-card { order: 8; } .bento > flatwhite-vacuum-card { order: 9; }
-.bento > flatwhite-camera-card { order: 10; grid-column: 1 / -1; }
+.bento > flatwhite-camera-card { order: 10; }
 .bento > flatwhite-energy-card { order: 10; grid-column: 1 / -1; }
 .bento > .glances { order: 11; }
 /* The printer is a fourth appliance. With four, the appliance row is four across on a wide screen and
@@ -515,3 +515,10 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .light-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 6px 10px; }
 .light-group-heading h3 { margin: 0; font-size: 15px; font-weight: 650; color: var(--muted); letter-spacing: -.01em; }
 .light-group-heading .room-toggle { width: 32px; height: 32px; }
+
+.bento > flatwhite-thermostat-card { order: 3; }
+
+.presence-pill { border: 0; color: var(--fg); padding: 7px 16px 7px 8px; gap: 10px; min-height: 48px; text-align: left; }
+.presence-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--well); color: var(--muted); }
+.presence-icon ha-icon { --mdc-icon-size: 20px; }
+.presence-pill.is-home .presence-icon { color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, transparent); }

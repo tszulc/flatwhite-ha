@@ -196,4 +196,28 @@ describe('Camera card', () => {
     expect(q(root, '.controls').hidden).toBe(true);
     expect(root.querySelector('.snapshot')).not.toBeNull();
   });
+  test('loads the native stream on a fresh dashboard and releases it off screen', async () => {
+    const before = (window as any).loadCardHelpers;
+    let loads = 0;
+    (window as any).loadCardHelpers = async () => ({createCardElement: (cfg: any) => {
+      loads++; expect(cfg.type).toBe('picture-entity');
+      customElements.define('ha-camera-stream', class extends HTMLElement {});
+    }});
+    try {
+      const { card, root } = setup();
+      for(let i=0;i<8;i++) await Promise.resolve();
+      expect(loads).toBe(1); expect(root.querySelector('ha-camera-stream')).not.toBeNull();
+      card.hass = card.hass; expect(loads).toBe(1);
+      card.visible = false; card.hass = card.hass;
+      expect(root.querySelector('ha-camera-stream')).toBeNull();
+    } finally { (window as any).loadCardHelpers = before; }
+  });
+
+  test('any camera opens native details from its labelled button and picture', () => {
+    const {card,root}=setup(); const ids: string[]=[];
+    card.addEventListener('hass-more-info',(event: any)=>ids.push(event.detail.entityId));
+    q(root,'[aria-label="Open camera details"]').click(); q(root,'.view').click();
+    expect(ids).toEqual([card.config.entity,card.config.entity]);
+  });
+
 });

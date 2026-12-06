@@ -1,5 +1,5 @@
 import { speedtestReading } from './speedtest';
-import { el, icon, moreInfo, setText, type Hass, type Entity } from './types';
+import { el, icon, moreInfo, setText, emitError, type Hass, type Entity } from './types';
 import css from './network.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 
@@ -24,6 +24,10 @@ export interface NetworkConfig {
   speedtest?: string;
   /** TechnitiumDNS integration prefix (its server name), e.g. "home_dns" for switch.home_dns_enable_ad_blocking. */
   dns?: string;
+  /** Explicit Pi-hole entities; used instead of Technitium controls. */
+  pi_hole?: { switch: string; queries?: string; blocked_percentage?: string; clients?: string };
+  /** Router client count. This does not imply internet connectivity. */
+  connected_devices?: string;
   devices?: NetworkDevice[];
 }
 
@@ -87,7 +91,7 @@ export class FlatwhiteNetworkCard extends HTMLElement {
     this.nodes.name = el('h2');
     const status = el('button', 'status');
     (status as HTMLButtonElement).type = 'button';
-    status.addEventListener('click', () => moreInfo(this, this.config.ping ?? ''));
+    status.addEventListener('click', () => moreInfo(this, this.config.ping || this.config.connected_devices || ''));
     this.nodes.dot = el('span', 'dot');
     this.nodes.statusText = el('span');
     status.append(this.nodes.dot, this.nodes.statusText);
@@ -100,10 +104,12 @@ export class FlatwhiteNetworkCard extends HTMLElement {
     // Speed: three readings from the last test.
     const speed = el('section', 'speed');
     const grid = el('div', 'speeds');
-    for (const [key, label, glyph, unit] of [['download', 'Download', 'mdi:arrow-down', 'Mb/s'], ['upload', 'Upload', 'mdi:arrow-up', 'Mb/s'], ['ping', 'Ping', 'mdi:timer-outline', 'ms']] as const) {
+    const local = this.config.pi_hole && !this.config.speedtest;
+    const localEntities: Record<string, string | undefined> = {download:this.config.pi_hole?.queries,upload:this.config.pi_hole?.blocked_percentage,ping:this.config.pi_hole?.clients};
+    for (const [key, label, glyph, unit] of (local ? [['download', 'DNS queries', 'mdi:dns-outline', 'queries'], ['upload', 'Blocked', 'mdi:shield-check-outline', '%'], ['ping', 'Clients', 'mdi:devices', 'clients']] : [['download', 'Download', 'mdi:arrow-down', 'Mb/s'], ['upload', 'Upload', 'mdi:arrow-up', 'Mb/s'], ['ping', 'Ping', 'mdi:timer-outline', 'ms']])) {
       const b = el('button', 'reading');
       (b as HTMLButtonElement).type = 'button';
-      b.addEventListener('click', () => moreInfo(this, `sensor.${this.config.speedtest}_${key}`));
+      b.addEventListener('click', () => moreInfo(this, local ? localEntities[key] || '' : `sensor.${this.config.speedtest}_${key}`));
       const l = el('span', 'reading-label');
       l.append(icon(glyph), el('span', '', label));
       this.nodes[`${key}Value`] = el('span', 'reading-value');
@@ -133,15 +139,16 @@ export class FlatwhiteNetworkCard extends HTMLElement {
     this.nodes.pause = el('button', 'pill');
     (this.nodes.pause as HTMLButtonElement).type = 'button';
     this.nodes.pause.textContent = 'Pause 5 min';
-    this.nodes.pause.addEventListener('click', () => void this.call('button', 'press', { entity_id: `button.${this.config.dns}_disable_ad_blocking_for_5_minutes` }));
+    this.nodes.pause.addEventListener('click', () => this.config.pi_hole ? void this.call('pi_hole', 'disable', { entity_id: this.config.pi_hole.switch, duration: '00:05:00' }) : void this.call('button', 'press', { entity_id: `button.${this.config.dns}_disable_ad_blocking_for_5_minutes` }));
     this.nodes.toggle = el('button', 'toggle');
     (this.nodes.toggle as HTMLButtonElement).type = 'button';
     this.nodes.toggle.setAttribute('role', 'switch');
     this.nodes.toggle.setAttribute('aria-label', 'Ad blocking');
     this.nodes.toggle.append(el('span', 'knob'));
     this.nodes.toggle.addEventListener('click', () => {
-      const on = this.s(`switch.${this.config.dns}_enable_ad_blocking`)?.state === 'on';
-      void this.call('switch', on ? 'turn_off' : 'turn_on', { entity_id: `switch.${this.config.dns}_enable_ad_blocking` });
+      const entity_id = this.config.pi_hole?.switch || `switch.${this.config.dns}_enable_ad_blocking`;
+      const on = this.s(entity_id)?.state === 'on';
+      void this.call('switch', on ? 'turn_off' : 'turn_on', { entity_id });
     });
     dns.append(dIcon, dText, this.nodes.pause, this.nodes.toggle);
     this.nodes.dns = dns;
@@ -177,7 +184,7 @@ export class FlatwhiteNetworkCard extends HTMLElement {
     if (this.busy || !this.data) return;
     this.busy = true;
     this.update();
-    try { await this.data.callService(domain, service, data); } catch { /* the state shows the outcome */ }
+    try { await this.data.callService(domain, service, data); } catch { emitError(this, 'Network command failed. Please try again.'); }
     finally { this.busy = false; this.update(); }
   }
 
@@ -208,6 +215,13 @@ export class FlatwhiteNetworkCard extends HTMLElement {
     setText(n.statusText, !known ? 'Checking…' : up
       ? ['Online', Number.isFinite(rtt) ? `${Math.round(rtt)} ms` : '', Number.isFinite(loss) && loss > 0 ? `${Math.round(loss)}% loss` : ''].filter(Boolean).join(' · ')
       : 'Internet down');
+    if (!ping && this.config.connected_devices) {
+      const count = this.s(this.config.connected_devices)?.state;
+      const value = count?.trim() ? Number(count) : NaN;
+      n.status.hidden = false;
+      setText(n.statusText, Number.isFinite(value) && value >= 0 ? `${value} devices connected` : 'Router unavailable');
+      this.nodes.dot.hidden = true;
+    } else this.nodes.dot.hidden = false;
 
     // Speed.
     const sp = this.config.speedtest;
@@ -224,10 +238,21 @@ export class FlatwhiteNetworkCard extends HTMLElement {
     setText(n.run, this.testing ? 'Testing…' : 'Run test');
     (n.run as HTMLButtonElement).disabled = !!this.testing;
     setText(n.speedWhen, last ? `Speed test · ${new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(last))}` : 'Speed test · waiting for the first run');
+    if (!sp && this.config.pi_hole) {
+      const pi = this.config.pi_hole;
+      n.speed.hidden = ![pi.queries, pi.blocked_percentage, pi.clients].some(id => !!this.s(id));
+      for (const [key, id] of [['download', pi.queries], ['upload', pi.blocked_percentage], ['ping', pi.clients]]) {
+        const state = this.s(id)?.state;
+        const value = state?.trim() ? Number(state) : NaN;
+        setText(n[`${key}Value`], Number.isFinite(value) && value >= 0 ? new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value) : '—');
+      }
+      n.run.hidden = true;
+      setText(n.speedWhen, 'Pi-hole · reported counters');
+    }
 
     // Ad blocking.
     const dp = this.config.dns;
-    const sw = this.s(dp ? `switch.${dp}_enable_ad_blocking` : undefined);
+    const sw = this.s(this.config.pi_hole?.switch || (dp ? `switch.${dp}_enable_ad_blocking` : undefined));
     n.dns.hidden = !sw;
     if (sw) {
       const on = sw.state === 'on';
@@ -235,15 +260,15 @@ export class FlatwhiteNetworkCard extends HTMLElement {
       const blocked = Number(this.s(`sensor.${dp}_blocked_queries`)?.state);
       const fmt = new Intl.NumberFormat(locale);
       setText(n.dnsTitle, on ? 'Ad blocking on' : sw.state === 'off' ? 'Ad blocking paused' : 'Ad blocking');
-      setText(n.dnsSub, Number.isFinite(blocked) && Number.isFinite(total) && total > 0
+      setText(n.dnsSub, this.config.pi_hole ? 'Pi-hole' : Number.isFinite(blocked) && Number.isFinite(total) && total > 0
         ? `${fmt.format(blocked)} blocked in 24h · ${Math.round((blocked / total) * 100)}%`
         : 'Technitium');
       n.dns.classList.toggle('off', !on);
       n.toggle.classList.toggle('on', on);
       n.toggle.setAttribute('aria-checked', String(on));
-      (n.toggle as HTMLButtonElement).disabled = this.busy || sw.state === 'unavailable';
-      n.pause.hidden = !on || !this.s(`button.${dp}_disable_ad_blocking_for_5_minutes`);
-      (n.pause as HTMLButtonElement).disabled = this.busy;
+      (n.toggle as HTMLButtonElement).disabled = this.busy || !['on', 'off'].includes(sw.state) || this.data.connection?.connected === false;
+      n.pause.hidden = !on || (!this.config.pi_hole && !this.s(`button.${dp}_disable_ad_blocking_for_5_minutes`));
+      (n.pause as HTMLButtonElement).disabled = this.busy || this.data.connection?.connected === false;
     }
 
     // Tailscale.

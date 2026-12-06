@@ -1,0 +1,65 @@
+# Dashboard customizations
+
+These additions extend Flatwhite without requiring a particular integration. Entity IDs below are examples; use the entities from your Home Assistant instance.
+
+## Pi-hole and router telemetry
+
+Add this to a Flatwhite Home card, or use the same options on a standalone `custom:flatwhite-network-card`:
+
+```yaml
+network:
+  pi_hole:
+    switch: switch.pi_hole
+    queries: sensor.pi_hole_dns_queries
+    blocked_percentage: sensor.pi_hole_ads_percentage_blocked
+    clients: sensor.pi_hole_seen_clients
+  connected_devices: sensor.router_devices_connected
+```
+
+Without Speedtest, the three counters show DNS queries, blocked percentage and Pi-hole clients. Missing readings stay unavailable. The router count is not an internet connectivity check. Pause uses Pi-hole's disable action with a five-minute duration; disconnected or unavailable controls are disabled. Existing Ping, Speedtest, Technitium and Tailscale options continue to work.
+
+## Electricity without a whole-home meter
+
+When Energy settings have individual device meters and no grid meter, Flatwhite combines unique top-level device statistics. Meters marked as included in another meter are excluded from the total. The card labels these totals as **monitored devices only**, disables tariff bands and historical comparisons, and does not show a whole-home flow diagram. Missing or invalid readings are not treated as zero.
+
+A configured grid meter still takes precedence, including upstream solar, export and battery flows. Device mode shows the newest partial or zero-use day; delayed grid meters keep the existing complete-day preference.
+
+## Thermostat
+
+Add an explicit climate entity to the Home card:
+
+```yaml
+thermostat:
+  entity: climate.home
+  name: Thermostat
+```
+
+The standalone card is `custom:flatwhite-thermostat-card` with the same entity and name options. It shows current temperature and humidity, target temperature controls, and supported HVAC modes, presets and fan modes. Temperature changes respect the entity's step and limits; heat/cool ranges keep both bounds. Unsupported controls hide, and disconnected or unavailable entities cannot send commands. Errors are reported without pretending the device changed. Native details remain available.
+
+The card supports the existing appearance, lighting, ordering and room-placement controls. It appears on Home by default and can be placed in a room with `placement.thermostat`.
+
+## Native camera playback
+
+On a fresh dashboard, the camera card loads Home Assistant’s native player through card helpers. A snapshot remains available while it loads, and playback is released when the card moves off screen. No camera privacy, detection or recording settings are changed.
+
+The camera uses the same Home overview column width as other appliance cards, including Network and TV. Its labelled expand button and picture open Home Assistant’s native camera details. Existing Tapo controls remain available where supported.
+
+## Presence pills
+
+List the people to show first in the existing activity row:
+
+```yaml
+people:
+  - person.alex
+  - person.sam
+```
+
+Home shows the entity’s friendly name and Home or Away status. Missing, unknown, unavailable or disconnected tracking shows Unavailable. Tapping a pill opens native person details. Pills retain their position when light, media or other activities change, and remain visible even if there are no other activities. Room pages omit them.
+
+## Test2 configuration
+
+[The Test2 Home card example](../examples/test2-home.yaml) records the instance’s entity mappings and saved ordering: thermostat beside weather, Rooms in the next row, and camera beside Network. Replace the entity IDs and room names when using it elsewhere. The separate Daily controls view uses native Home Assistant cards and is not part of this Home card example.
+
+This port is based on upstream `1.5.0-beta.4` and retains its camera discovery, car selection, and solar/battery energy-flow features. The older locally deployed bundle remains unchanged until a build from this branch is installed. No credentials, camera images, or Home Assistant state exports are needed in the repository.
+
+Validation uses `npm run check`, `TZ=Europe/Dublin bun test`, and `bun run build`. The timezone is required for upstream daylight-saving tests. Build output is ignored by Git; release/deployment is a separate step.

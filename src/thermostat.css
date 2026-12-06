@@ -1,0 +1,28 @@
+:host { display: block; height: 100%; container-type: inline-size; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.thermostat { height: 100%; padding: 24px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+header { display: flex; align-items: center; gap: 12px; }
+.titles { flex: 1; min-width: 0; }
+h2 { margin: 0; font-size: 22px; font-weight: 650; }
+.status { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+button, select { font: inherit; cursor: pointer; }
+button:disabled, select:disabled { cursor: default; opacity: .4; }
+button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+ha-icon { --mdc-icon-size: 21px; }
+.icon-button, .round { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; }
+.reading { flex: 1; min-height: 120px; display: grid; place-content: center; justify-items: center; padding: 4px 0; }
+.eyebrow, .humidity { font-size: 13px; color: var(--muted); }
+.current { font-size: clamp(52px, 15cqi, 76px); font-weight: 300; line-height: 1.25; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.heating .current { color: var(--active); }
+.cooling .current { color: var(--water); }
+.targets { display: grid; gap: 8px; }
+.target { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 999px; background: var(--well); box-shadow: inset 0 1px 0 var(--rim-low); }
+.target-value { flex: 1; display: grid; justify-items: center; min-width: 0; }
+.target-value span, .control > span { color: var(--muted); font-size: 12px; }
+.target-value strong { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; }
+.control { flex: 1 1 90px; min-width: 0; display: grid; gap: 6px; }
+.source { width: 100%; min-height: 44px; padding: 8px 12px; border: 0; color: var(--fg); font-size: 14px; }
+.source option { background: var(--primary-fg); color: var(--fg); }
+.error { margin: 0; font-size: 13px; color: var(--warn); }

@@ -1,4 +1,4 @@
-import { el, icon, connected, emitError, setChildren, setText, moreInfo, type Hass, type Entity } from './types';
+import { el, icon, button, connected, emitError, setChildren, setText, moreInfo, type Hass, type Entity } from './types';
 import css from './camera.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 
@@ -75,6 +75,7 @@ export class FlatwhiteCameraCard extends HTMLElement {
   private nodes: Record<string, HTMLElement> = {};
   private detectButtons: { value: Detect; button: HTMLButtonElement }[] = [];
   private moveButtons: HTMLButtonElement[] = [];
+  private streamLoading = false;
   private stream?: HTMLElement & Record<string, any>;
   private snapshot?: HTMLImageElement;
   private snapTimer?: ReturnType<typeof setInterval>;
@@ -149,10 +150,10 @@ export class FlatwhiteCameraCard extends HTMLElement {
       const on = this.e('switch', 'privacy')?.state === 'on';
       void this.call('privacy', 'switch', on ? 'turn_off' : 'turn_on', { entity_id: this.eid('switch', 'privacy') });
     });
-    head.append(titles, this.nodes.privacy);
+    head.append(titles, button('Open camera details', 'mdi:arrow-expand', () => moreInfo(this, this.config.entity), 'open-camera'), this.nodes.privacy);
 
     const view = el('div', 'view');
-    view.addEventListener('click', (ev) => { if (ev.target === view || (ev.target as HTMLElement).classList.contains('snapshot')) moreInfo(this, this.config.entity); });
+    view.addEventListener('click', (ev) => { if (ev.target === view || (ev.target as HTMLElement).classList.contains('snapshot') || (ev.target as HTMLElement).classList.contains('stream')) moreInfo(this, this.config.entity); });
     this.nodes.view = view;
     this.nodes.screen = el('div', 'screen');
     const veil = el('div', 'veil');
@@ -276,6 +277,14 @@ export class FlatwhiteCameraCard extends HTMLElement {
       if (this.stream.hass !== this.data) this.stream.hass = this.data;
       if (this.stream.stateObj !== cam) this.stream.stateObj = cam;
       return;
+    }
+    const loadHelpers = (window as any).loadCardHelpers;
+    if (loadHelpers && !this.streamLoading) {
+      this.streamLoading = true;
+      void loadHelpers().then((helpers: any) => {
+        helpers.createCardElement({ type: 'picture-entity', entity: this.config.entity, camera_view: 'live' });
+        return customElements.whenDefined('ha-camera-stream');
+      }).then(() => { if (this.isConnected) this.update(); }).catch(() => { /* Keep the snapshot fallback if the native stream cannot load. */ });
     }
     if (!this.snapshot) {
       this.snapshot = el('img', 'snapshot');
