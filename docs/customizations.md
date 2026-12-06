@@ -43,3 +43,15 @@ The card supports the existing appearance, lighting, ordering and room-placement
 On a fresh dashboard, the camera card loads Home Assistant’s native player through card helpers. A snapshot remains available while it loads, and playback is released when the card moves off screen. No camera privacy, detection or recording settings are changed.
 
 The camera uses the same Home overview column width as other appliance cards, including Network and TV. Its labelled expand button and picture open Home Assistant’s native camera details. Existing Tapo controls remain available where supported.
+
+## Presence pills
+
+List the people to show first in the existing activity row:
+
+```yaml
+people:
+  - person.alex
+  - person.sam
+```
+
+Home shows the entity’s friendly name and Home or Away status. Missing, unknown, unavailable or disconnected tracking shows Unavailable. Tapping a pill opens native person details. Pills retain their position when light, media or other activities change, and remain visible even if there are no other activities. Room pages omit them.

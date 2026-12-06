@@ -246,6 +246,47 @@ describe('Home card: an identical update changes no DOM node', async () => {
     return { card, hass, root: card.shadowRoot as ShadowRoot };
   };
 
+  test('presence pills show configured people, update in place, and open their details', async () => {
+    const { card, hass, root } = await setup();
+    const tim = ent('person.tymotheos', 'home', { friendly_name: 'Tymotheos' });
+    const brenna = ent('person.brenna', 'not_home', { friendly_name: 'Brenna' });
+    const live = { ...hass, states: { ...hass.states, [tim.entity_id]: tim, [brenna.entity_id]: brenna } };
+    card.setConfig({ ...config, people: [tim.entity_id, brenna.entity_id, tim.entity_id, 'light.kitchen'] });
+    card.hass = live;
+    const pills = [...root.querySelectorAll<HTMLElement>('.presence-pill')];
+    expect(pills.length).toBe(2);
+    expect(pills[0].getAttribute('aria-label')).toBe('Tymotheos · Home');
+    expect(pills[0].classList.contains('is-home')).toBe(true);
+    expect(pills[1].getAttribute('aria-label')).toBe('Brenna · Away');
+    expect(pills[0].parentElement!.getAttribute('aria-label')).toBe('Happening now');
+    expect([...pills[0].parentElement!.children].slice(0, 2)).toEqual(pills);
+    expect(root.querySelector('.presence')).toBeNull();
+    expect(domChanges(root, () => { card.hass = again(live); })).toBe(0);
+    brenna.state = 'home'; card.hass = again(live);
+    expect(root.querySelectorAll('.presence-pill')[1]).toBe(pills[1]);
+    expect(pills[1].getAttribute('aria-label')).toBe('Brenna · Home');
+    let id = ''; card.addEventListener('hass-more-info', (e: any) => { id = e.detail.entityId; });
+    pills[0].click(); expect(id).toBe(tim.entity_id);
+    live.states['light.kitchen'].state = 'off'; live.states['media_player.living'].state = 'off'; card.hass = again(live);
+    const row = root.querySelector<HTMLElement>('.activities')!;
+    expect([...row.children]).toEqual(pills);
+    expect(row.hidden).toBe(false);
+  });
+  test('presence never treats missing tracking or a disconnected connection as Away', async () => {
+    const { card, hass, root } = await setup();
+    card.setConfig({ ...config, people: ['person.tymotheos'] });
+    const live = { ...hass, states: { ...hass.states, 'person.tymotheos': ent('person.tymotheos', 'home', { friendly_name: 'Tymotheos' }) } };
+    for (const state of ['unknown', 'unavailable']) {
+      live.states['person.tymotheos'].state = state; card.hass = again(live);
+      expect(root.querySelector('.presence-pill')!.textContent).toBe('TymotheosUnavailable');
+    }
+    live.states['person.tymotheos'].state = 'home'; card.hass = { ...live, connection: { connected: false } };
+    expect(root.querySelector('.presence-pill')!.classList.contains('is-home')).toBe(false);
+    expect(root.querySelector('.presence-pill')!.textContent).toBe('TymotheosUnavailable');
+    card.hass = hass; expect(root.querySelector('.presence-pill')!.textContent).toBe('TymotheosUnavailable');
+    (root.querySelector('[aria-label="Open Kitchen"]') as HTMLElement).click();
+    expect(root.querySelector('.presence-pill')).toBeNull();
+  });
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);
