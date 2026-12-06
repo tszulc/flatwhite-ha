@@ -286,10 +286,10 @@ describe('pressIntent', () => {
 });
 
 describe('overviewMoveOrder', () => {
-  const full = ['weather', 'rooms', 'media', 'coffee', 'tv', 'lights', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'energy'] as const;
+  const full = ['weather', 'rooms', 'thermostat', 'media', 'coffee', 'tv', 'lights', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'energy'] as const;
   test('puts the shown cards in their new order, in the slots they held, and keeps absent cards where they were', () => {
     expect(overviewMoveOrder([...full], ['lights', 'weather', 'media'])).toEqual(
-      ['lights', 'rooms', 'weather', 'coffee', 'tv', 'media', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'energy']);
+      ['lights', 'rooms', 'thermostat', 'weather', 'coffee', 'tv', 'media', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'energy']);
   });
   test('an unchanged order gives back the same sequence', () => {
     expect(overviewMoveOrder([...full], ['weather', 'tv', 'energy'])).toEqual([...full]);
@@ -334,7 +334,7 @@ describe('orderEdit', () => {
   });
   test('the overview put back in the order it always had leaves no customise behind', () => {
     const base = { type: HOME };
-    const natural = ['weather', 'rooms', 'media', 'coffee', 'tv', 'lights', 'network', 'dishwasher', 'tesla', 'vacuum', 'printer', 'camera', 'energy'] as const;
+    const natural = ['weather', 'rooms', 'thermostat', 'media', 'coffee', 'tv', 'lights', 'network', 'dishwasher', 'tesla', 'vacuum', 'printer', 'camera', 'energy'] as const;
     expect(orderEdit('overviewOrder', [...natural], CARD_KEYS)).toEqual({ kind: 'overviewOrder', order: [] });
     expect(applyEdits({ ...base, customise: { overview: { order: ['energy'] } } }, [orderEdit('overviewOrder', [...natural], CARD_KEYS)])).toEqual(base);
   });

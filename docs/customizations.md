@@ -23,3 +23,17 @@ Without Speedtest, the three counters show DNS queries, blocked percentage and P
 When Energy settings have individual device meters and no grid meter, Flatwhite combines unique top-level device statistics. Meters marked as included in another meter are excluded from the total. The card labels these totals as **monitored devices only**, disables tariff bands and historical comparisons, and does not show a whole-home flow diagram. Missing or invalid readings are not treated as zero.
 
 A configured grid meter still takes precedence, including upstream solar, export and battery flows. Device mode shows the newest partial or zero-use day; delayed grid meters keep the existing complete-day preference.
+
+## Thermostat
+
+Add an explicit climate entity to the Home card:
+
+```yaml
+thermostat:
+  entity: climate.home
+  name: Thermostat
+```
+
+The standalone card is `custom:flatwhite-thermostat-card` with the same entity and name options. It shows current temperature and humidity, target temperature controls, and supported HVAC modes, presets and fan modes. Temperature changes respect the entity's step and limits; heat/cool ranges keep both bounds. Unsupported controls hide, and disconnected or unavailable entities cannot send commands. Errors are reported without pretending the device changed. Native details remain available.
+
+The card supports the existing appearance, lighting, ordering and room-placement controls. It appears on Home by default and can be placed in a room with `placement.thermostat`.
