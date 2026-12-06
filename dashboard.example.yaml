@@ -17,6 +17,7 @@ views:
         rooms:
           - { id: living_room, name: Living room, icon: mdi:sofa-outline }
           - { id: kitchen, name: Kitchen, icon: mdi:countertop-outline }
+          - { id: master_bedroom, name: Master bedroom, icon: mdi:bed-outline }
           - { id: bedroom, name: Bedroom, icon: mdi:bed-outline }
           - { id: hallway, name: Hallway, icon: mdi:door-open }
           - { id: studio, name: Studio, icon: mdi:desk }
@@ -33,6 +34,7 @@ views:
           - { entity: media_player.homepod_mini, name: HomePod mini, room: bedroom }
         tesla: { prefix: my_model_3, name: Model 3 }
         vacuum: vacuum.my_robot
+        humidifier: { entity: humidifier.master_bedroom_master_bedroom_humidifier, name: Master bedroom humidifier }
         dishwasher: sensor.dishwasher_operation_state
-        placement: { tv: living_room, coffee: kitchen, dishwasher: kitchen, vacuum: studio, tesla: garage }
+        placement: { tv: living_room, coffee: kitchen, dishwasher: kitchen, vacuum: studio, tesla: garage, humidifier: master_bedroom }
         # daily: https://example.com   # optional: serves latest.webp + history.json for the TV screen

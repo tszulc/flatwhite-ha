@@ -13,6 +13,10 @@ function add(id, state, attributes = {}, registry = {}) {
   states[id] = { entity_id: id, state, attributes };
   entities[id] = { entity_id: id, ...registry };
 }
+if (params.has('humidifier')) {
+  areas.master_bedroom = { area_id: 'master_bedroom', name: 'Master bedroom' };
+  add('humidifier.master_bedroom_master_bedroom_humidifier', 'on', { friendly_name: 'Master bedroom humidifier', current_humidity: 41, humidity: 50, min_humidity: 30, max_humidity: 80, supported_features: 1, available_modes: ['auto', 'sleep'], mode: 'auto', action: 'humidifying' }, { area_id: 'master_bedroom' });
+}
 for (let i = 0; i < 8; i++) add(`light.lamp_${i}`, i % 2 ? 'off' : 'on', { friendly_name: `Lamp ${i}`, brightness: 180, supported_color_modes: ['brightness'] }, { platform: 'hue', area_id: ['living', 'kitchen', 'garage'][i % 3] });
 for (let i = 0; i < 2; i++) add(`media_player.tv_${i}`, 'off', { friendly_name: `TV ${i}`, device_class: 'tv', supported_features: 0 }, { platform: 'test', area_id: 'living' });
 for (let i = 0; i < 40; i++) add(`sensor.unrelated_${i}`, '0');
