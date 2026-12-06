@@ -53,6 +53,7 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - name: Publish to npm
+        if: github.repository == 'flatwhiteflow/flatwhite-ha'
         # npm trusted publishing (OIDC) for flatwhite-ha → this workflow; an NPM_TOKEN secret is only a fallback.
         # Pre-releases go under the "next" dist-tag, so `latest` (and jsDelivr's @1) stay on the last stable release.
         env:
