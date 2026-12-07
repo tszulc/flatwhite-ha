@@ -15,7 +15,7 @@ type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energ
 /** Select exactly one Home Assistant car device; an unmatched selection never falls back to another car. */
 export interface CarSelection {device:string;}
 export interface Discovered {
-  weather?:string;coffee?:{entity:string};rooms?:Room[];lights?:Light[];media?:Media[];tv?:string;
+  locks?:{entity:string;name:string}[];weather?:string;coffee?:{entity:string};rooms?:Room[];lights?:Light[];media?:Media[];tv?:string;
   tesla?:TeslaConfig;vacuum?:string;printer?:{prefix:string;name?:string};dishwasher?:string;
   network?:{ping?:string;speedtest?:string;dns?:string;devices?:{prefix:string;name?:string;icon?:string}[]};
   energy?:EnergySettings;
@@ -86,6 +86,9 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
   const lights:Light[]=[];
   for(const id of ids){if(!id.startsWith('light.')||!visible(id)||onCamera(id))continue;const e=hass.states[id];if(Array.isArray(e.attributes.entity_id)||e.attributes.is_hue_group)continue;const room=areaOf(id);if(!room)continue;const name=shortName(id,room);lights.push({entity:id,name,room,icon:reg[id]?.icon||e.attributes.icon||pick(LIGHT_ICONS,name,'mdi:lightbulb-outline')});}
   if(lights.length)out.lights=lights;
+
+  const locks=ids.filter(id=>id.startsWith('lock.')&&visible(id)&&!exclude.has(reg[id]?.area_id||device(id)?.area_id||'')).map(entity=>({entity,name:friendly(entity)}));
+  if(locks.length)out.locks=locks;
 
   // Speakers and TVs in an area.
   const media:Media[]=[];

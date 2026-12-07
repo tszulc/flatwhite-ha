@@ -121,6 +121,7 @@ flatwhite-coffee-card, .media-card { min-height: 380px; }
 /* Overview composition: weather wide beside the rooms; listening, coffee and TV; lights; dishwasher, car, vacuum. */
 .bento > flatwhite-weather-card { order: 1; grid-column: span 8; }
 .bento > .rooms-card { order: 2; }
+.bento > .locks-card { order: 2; }
 .bento > .media-card { order: 3; } .bento > flatwhite-coffee-card { order: 4; } .bento > flatwhite-tv-card { order: 5; }
 .bento > .lights-section { order: 6; }
 .bento > flatwhite-dishwasher-card { order: 7; } .bento > flatwhite-tesla-card { order: 8; } .bento > flatwhite-vacuum-card { order: 9; }
@@ -478,6 +479,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 
 /* Rooms sits beside the weather: let the weather set the row's height and scroll the room list inside it. */
 .bento > .rooms-card { height: 0; min-height: 100%; }
+.bento > .locks-card { height: auto; min-height: 0; }
 .rooms-list { min-height: 0; }
 @container (max-width: 680px) { .bento > .rooms-card { height: auto; min-height: 0; } }
 

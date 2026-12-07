@@ -246,6 +246,52 @@ describe('Home card: an identical update changes no DOM node', async () => {
     return { card, hass, root: card.shadowRoot as ShadowRoot };
   };
 
+  test('locks show live states after Rooms and confirm locking from the first activity pill', async () => {
+    const { card, hass, root } = await setup();
+    const calls: unknown[] = [];
+    const states = { ...hass.states, 'person.sam': ent('person.sam', 'home'),
+      'lock.front': ent('lock.front', 'unlocked'), 'lock.back': ent('lock.back', 'locked'),
+      'lock.garage': ent('lock.garage', 'jammed'), 'lock.side': ent('lock.side', 'unavailable') };
+    card.setConfig({ ...config, people: ['person.sam'], locks: ['front', 'back', 'garage', 'side'].map(name => ({ entity: `lock.${name}`, name })) });
+    const live = { ...hass, states, callService: async (...args: unknown[]) => { calls.push(args); } };
+    card.hass = live;
+    expect([...root.querySelectorAll('.locks-card .room-detail')].map(n => n.textContent)).toEqual(['Unlocked', 'Locked', 'Jammed', 'Unavailable']);
+    expect(root.querySelector('.rooms-card')!.nextElementSibling).toBe(root.querySelector('.locks-card'));
+    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-control')!;
+    expect(root.querySelector('.activities')!.children[1].getAttribute('data-key')).toBe('locks');
+    expect(domChanges(root, () => { card.hass = again(live); })).toBe(0);
+    const now = Date.now;
+    try {
+      let time = now(); Date.now = () => time;
+      pill().click(); time += 4100;
+      pill().click(); expect(calls).toEqual([]);
+    } finally { Date.now = now; }
+    expect(pill().getAttribute('aria-label')).toBe('Confirm: lock all unlocked locks');
+    pill().click(); await settle();
+    expect(calls).toEqual([['lock', 'lock', { entity_id: 'lock.front' }]]);
+    states['lock.front'].state = 'locked'; card.hass = again(live);
+    expect(pill()).toBeNull();
+    expect(root.querySelector('.locks-card .room-detail')!.textContent).toBe('Locked');
+    card.setConfig({ ...config, locks: [{ entity: 'lock.front', name: 'Front' }], customise: { overview: { hidden: ['locks'] } } });
+    expect(root.querySelector('.locks-card')).toBeNull();
+  });
+
+  test('locks discover without areas, respect exclusions and report failed locking', async () => {
+    const { card, hass, root } = await setup();
+    const live = { ...hass, states: { 'lock.front': ent('lock.front', 'unlocked', { friendly_name: 'Front door' }), 'lock.back': ent('lock.back', 'unlocked') },
+      callService: async () => { throw new Error('Offline'); } };
+    card.setConfig({ exclude: ['lock.back'] }); card.hass = live;
+    expect(root.querySelectorAll('.locks-card .room-row').length).toBe(1);
+    expect(root.querySelector('.locks-card .room-name')!.textContent).toBe('Front door');
+    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-control')!;
+    card.hass = { ...live, connection: { connected: false } };
+    pill().click(); expect(pill().getAttribute('aria-label')).toBe('Lock all unlocked locks');
+    expect(root.querySelector('.locks-card .room-detail')!.textContent).toBe('Unavailable');
+    card.hass = live; pill().click(); pill().click(); await settle();
+    expect(root.querySelector<HTMLElement>('.service-error')!.hidden).toBe(false);
+    expect(root.querySelector('.locks-card .room-detail')!.textContent).toBe('Unlocked');
+  });
+
   test('presence pills show configured people, update in place, and open their details', async () => {
     const { card, hass, root } = await setup();
     const tim = ent('person.tymotheos', 'home', { friendly_name: 'Tymotheos' });
