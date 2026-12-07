@@ -257,8 +257,8 @@ describe('Home card: an identical update changes no DOM node', async () => {
     card.hass = live;
     expect([...root.querySelectorAll('.locks-card .room-detail')].map(n => n.textContent)).toEqual(['Unlocked', 'Locked', 'Jammed', 'Unavailable']);
     expect(root.querySelector('.rooms-card')!.nextElementSibling).toBe(root.querySelector('.locks-card'));
-    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="lock-lock.front"] .activity-control')!;
-    expect(root.querySelector('.activities')!.children[1].getAttribute('data-key')).toBe('lock-lock.front');
+    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-control')!;
+    expect(root.querySelector('.activities')!.children[1].getAttribute('data-key')).toBe('locks');
     expect(domChanges(root, () => { card.hass = again(live); })).toBe(0);
     const now = Date.now;
     try {
@@ -266,7 +266,7 @@ describe('Home card: an identical update changes no DOM node', async () => {
       pill().click(); time += 4000;
       pill().click(); expect(calls).toEqual([]);
     } finally { Date.now = now; }
-    expect(pill().getAttribute('aria-label')).toBe('Confirm: lock front');
+    expect(pill().getAttribute('aria-label')).toBe('Confirm: lock all doors');
     pill().click(); await settle();
     expect(calls).toEqual([['lock', 'lock', { entity_id: 'lock.front' }]]);
     states['lock.front'].state = 'locked'; card.hass = again(live);
@@ -276,26 +276,29 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(root.querySelector('.locks-card')).toBeNull();
   });
 
-  test('each unlocked lock has its own pill and independent confirmation', async () => {
+  test('unlocked locks share one pill and confirmation resets when its doors change', async () => {
     const { card, hass, root } = await setup();
     const calls: unknown[] = [];
     const live = { ...hass, states: { ...hass.states, 'lock.front': ent('lock.front', 'unlocked'), 'lock.back': ent('lock.back', 'unlocked') },
       callService: async (...args: unknown[]) => { calls.push(args); } };
     card.setConfig({ ...config, locks: [{ entity: 'lock.front', name: 'Front door' }, { entity: 'lock.back', name: 'Back door' }] });
     card.hass = live;
-    const pill = (id: string) => root.querySelector<HTMLButtonElement>(`[data-key="lock-lock.${id}"] .activity-control`)!;
-    expect([...root.querySelectorAll('[data-key^="lock-"] .activity-title')].map(n => n.textContent)).toEqual(['Front door', 'Back door']);
-    pill('front').click();
-    expect(pill('back').getAttribute('aria-label')).toBe('Lock Back door');
-    pill('back').click(); expect(calls).toEqual([]);
-    expect(pill('front').getAttribute('aria-label')).toBe('Confirm: lock Front door');
-    pill('front').click(); await settle();
-    expect(calls).toEqual([['lock', 'lock', { entity_id: 'lock.front' }]]);
-    expect(pill('back').getAttribute('aria-label')).toBe('Confirm: lock Back door');
+    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-control')!;
+    expect(root.querySelectorAll('[data-key="locks"]').length).toBe(1);
+    expect(root.querySelector('[data-key="locks"] .activity-title')?.textContent).toBe('2 doors unlocked');
+    expect(root.querySelector('[data-key="locks"] .activity-detail')?.textContent).toBe('Front door, Back door');
+    pill().click(); expect(calls).toEqual([]);
     live.states['lock.front'].state = 'locked'; card.hass = again(live);
-    expect(pill('front')).toBeNull(); expect(pill('back')).not.toBeNull();
-    pill('back').click(); await settle();
+    expect(pill().getAttribute('aria-label')).toBe('Lock all doors');
+    pill().click(); expect(calls).toEqual([]);
+    live.states['lock.front'].state = 'unlocked'; card.hass = again(live);
+    expect(pill().getAttribute('aria-label')).toBe('Lock all doors');
+    pill().click(); expect(calls).toEqual([]);
+    expect(pill().getAttribute('aria-label')).toBe('Confirm: lock all doors');
+    pill().click(); await settle();
     expect(calls).toEqual([['lock', 'lock', { entity_id: 'lock.front' }], ['lock', 'lock', { entity_id: 'lock.back' }]]);
+    live.states['lock.front'].state = 'locked';live.states['lock.back'].state = 'locked';card.hass = again(live);
+    expect(pill()).toBeNull();
   });
 
   test('locks discover without areas, respect exclusions and report failed locking', async () => {
@@ -305,9 +308,9 @@ describe('Home card: an identical update changes no DOM node', async () => {
     card.setConfig({ exclude: ['lock.back'] }); card.hass = live;
     expect(root.querySelectorAll('.locks-card .room-row').length).toBe(1);
     expect(root.querySelector('.locks-card .room-name')!.textContent).toBe('Front door');
-    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="lock-lock.front"] .activity-control')!;
+    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-control')!;
     card.hass = { ...live, connection: { connected: false } };
-    pill().click(); expect(pill().getAttribute('aria-label')).toBe('Lock Front door');
+    pill().click(); expect(pill().getAttribute('aria-label')).toBe('Lock all doors');
     expect(root.querySelector('.locks-card .room-detail')!.textContent).toBe('Unavailable');
     card.hass = live; pill().click(); pill().click(); await settle();
     expect(root.querySelector<HTMLElement>('.service-error')!.hidden).toBe(false);
@@ -700,5 +703,56 @@ describe('Lights grouped by room', async () => {
     const { root } = await setup();
     expect(root.querySelector('.light-group')).toBeNull();
     expect(root.querySelectorAll('.lights-section > .lights-grid .light-tile').length).toBe(4);
+  });
+});
+
+describe('Room device sections', async () => {
+  const { FlatwhiteHomeCard } = await import('../src/home');
+  const { discover } = await import('../src/discover');
+  const makeHass = () => ({
+    states: Object.fromEntries([
+      ['light.dining', 'off'], ['switch.water_bowl_powerswitch', 'on'], ['lock.halo_select', 'locked'],
+    ].map(([entity_id, state]) => [entity_id, { entity_id, state, attributes: {} }])),
+    areas: { dining_room: { area_id: 'dining_room', name: 'Dining Room' }, back_entry: { area_id: 'back_entry', name: 'Back Entry' } },
+    entities: {
+      'light.dining': { area_id: 'dining_room' },
+      'switch.water_bowl_powerswitch': { device_id: 'bowl' },
+      'lock.halo_select': { device_id: 'lock' },
+    },
+    devices: { bowl: { area_id: 'dining_room' }, lock: { area_id: 'back_entry' } },
+    connection: { connected: true }, callService: async (..._args: unknown[]) => undefined,
+  });
+  test('discovers device areas and honours exclusions', () => {
+    const hass = makeHass();
+    expect(discover(hass).locks?.[0].room).toBe('back_entry');
+    expect(discover(hass).water_bowl?.room).toBe('dining_room');
+    expect(discover(hass, ['dining_room']).water_bowl).toBeUndefined();
+    expect(discover(hass, ['switch.water_bowl_powerswitch']).water_bowl).toBeUndefined();
+    hass.entities['switch.water_bowl_powerswitch'] = { device_id: 'bowl', hidden: true } as any;
+    expect(discover(hass).water_bowl).toBeUndefined();
+  });
+  test('room lights precede device sections; bowl toggles without changing the light count', async () => {
+    const hass = makeHass();
+    const calls: unknown[][] = [];
+    hass.callService = async (...args) => { calls.push(args); };
+    const card = mount<any>(FlatwhiteHomeCard);
+    card.setConfig({});document.body.append(card);card.hass = hass;
+    await settle();
+    const root = card.shadowRoot as ShadowRoot;
+    const open = (name: string) => [...root.querySelectorAll<HTMLButtonElement>('.nav-item')].find(n => n.textContent?.includes(name))!.click();
+    open('Dining Room');
+    expect(root.querySelector('.bento')?.firstElementChild?.classList.contains('lights-section')).toBe(true);
+    expect(root.querySelector('.water-bowl-section h2')?.textContent).toBe('Water bowl');
+    expect(root.querySelector('.section-heading > span')?.textContent).toBe('0 on');
+    root.querySelector<HTMLButtonElement>('.water-bowl-section .power-toggle')!.click();
+    await settle();
+    expect(calls).toContainEqual(['switch', 'turn_off', { entity_id: 'switch.water_bowl_powerswitch' }]);
+    open('Back Entry');
+    expect(root.querySelector('.room-section > .section-heading h2')?.textContent).toBe('Security');
+    expect(root.querySelector('.locks-card')?.textContent).toContain('Locked');
+    expect(root.querySelector('.water-bowl-section')).toBeNull();
+    open('Overview');
+    expect(root.querySelector('.room-section')).toBeNull();
+    expect(root.querySelector('.locks-card')).not.toBeNull();
   });
 });

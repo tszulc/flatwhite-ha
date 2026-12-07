@@ -199,7 +199,7 @@ Done saves to the dashboard itself, so it looks the same on every device and eve
 
 Everything below is optional. Anything you set replaces what Flatwhite would have found for that option, so you can override just the lights and let it find the rest.
 
-The **Locks** card appears after Rooms and shows every discovered lock, including locks without an area. Each unlocked lock has its own pill after the presence pills; tap its lock button twice within four seconds to lock that door. Tap a card row for Home Assistant details. Discovery respects `exclude`; set `locks: []` to omit locks, or supply `locks: [{entity: lock.front_door, name: Front door}]` explicitly. The `locks` overview key supports ordering and hiding in Customise.
+The **Locks** card appears after Rooms and shows every discovered lock, including locks without an area. Unlocked locks share one pill after the presence pills, showing their count and names; tap its lock button twice within four seconds to lock all unlocked doors. Confirmation resets if the set of unlocked doors changes. Tap a card row for Home Assistant details. Discovery respects `exclude`; set `locks: []` to omit locks, or supply `locks: [{entity: lock.front_door, name: Front door}]` explicitly. The `locks` overview key supports ordering and hiding in Customise.
 
 ```yaml
 type: custom:flatwhite-home-card
@@ -342,6 +342,8 @@ MIT. Product names and trademarks belong to their owners. This project isn't aff
 ## Fork customizations
 
 See [dashboard customizations](docs/customizations.md) for Pi-hole/router telemetry, monitored-device electricity, thermostat controls, camera refinements, presence pills, and the [Test2 Home example](examples/test2-home.yaml).
+
+Room pages show lights first, with three light tiles per row on desktop. Climate, pond, security and media have their own sections. Cameras and locks share the security section. Locks follow their entity or device area; visible water bowl switches (named “Water Bowl” or containing `water_bowl` in their entity ID) appear in their assigned room with a power toggle. Explicit YAML can set `locks: [{entity: lock.halo_select, name: Back door, room: back_entry}]` and `water_bowl: {entity: switch.water_bowl_powerswitch, name: Water bowl, room: dining_room}`.
 
 ### Home Modes
 
