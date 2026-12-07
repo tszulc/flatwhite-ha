@@ -528,3 +528,5 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .bento > flatwhite-humidifier-card { order: 10; }
 
 .bento > flatwhite-pond-card { order: 10; }
+
+.bento > flatwhite-modes-card { order: 10; }

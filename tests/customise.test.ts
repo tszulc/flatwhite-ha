@@ -50,15 +50,15 @@ describe('overviewOrder', () => {
 
 describe('default overview order', () => {
   test('places locks after rooms and keeps the remaining default order', () => {
-    expect(CARD_KEYS).toEqual(['weather', 'rooms', 'locks', 'thermostat', 'media', 'coffee', 'tv', 'lights', 'network', 'dishwasher', 'tesla', 'vacuum', 'printer', 'camera', 'humidifier', 'pond', 'energy']);
+    expect(CARD_KEYS).toEqual(['weather', 'rooms', 'locks', 'thermostat', 'media', 'coffee', 'tv', 'lights', 'network', 'dishwasher', 'tesla', 'vacuum', 'printer', 'camera', 'humidifier', 'pond', 'modes', 'energy']);
   });
   test("matches home.css's `.bento > … { order }` rules, ties broken by the order home.ts appends the cards", () => {
     const css = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
     const selector: Record<CardKey, string> = {
       thermostat: 'flatwhite-thermostat-card', weather: 'flatwhite-weather-card', rooms: '.rooms-card', locks: '.locks-card', coffee: 'flatwhite-coffee-card', media: '.media-card', lights: '.lights-section', tv: 'flatwhite-tv-card',
-      dishwasher: 'flatwhite-dishwasher-card', tesla: 'flatwhite-tesla-card', vacuum: 'flatwhite-vacuum-card', printer: 'flatwhite-printer-card', network: 'flatwhite-network-card', energy: 'flatwhite-energy-card', camera: 'flatwhite-camera-card', humidifier: 'flatwhite-humidifier-card', pond: 'flatwhite-pond-card',
+      dishwasher: 'flatwhite-dishwasher-card', tesla: 'flatwhite-tesla-card', vacuum: 'flatwhite-vacuum-card', printer: 'flatwhite-printer-card', network: 'flatwhite-network-card', energy: 'flatwhite-energy-card', camera: 'flatwhite-camera-card', humidifier: 'flatwhite-humidifier-card', pond: 'flatwhite-pond-card', modes: 'flatwhite-modes-card',
     };
-    const appended: CardKey[] = ['weather', 'rooms', 'locks', 'thermostat', 'coffee', 'media', 'lights', 'tv', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'camera', 'humidifier', 'pond', 'energy'];
+    const appended: CardKey[] = ['weather', 'rooms', 'locks', 'thermostat', 'coffee', 'media', 'lights', 'tv', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'camera', 'humidifier', 'pond', 'modes', 'energy'];
     const rank = (k: CardKey) => {
       const m = css.match(new RegExp(`(?:^|[\\s}])\\.bento > ${selector[k].replace('.', '\\.')} \\{ order: (\\d+)`, 'm'));
       expect(m).not.toBeNull();

@@ -342,3 +342,21 @@ MIT. Product names and trademarks belong to their owners. This project isn't aff
 ## Fork customizations
 
 See [dashboard customizations](docs/customizations.md) for Pi-hole/router telemetry, monitored-device electricity, thermostat controls, camera refinements, presence pills, and the [Test2 Home example](examples/test2-home.yaml).
+
+### Home Modes
+
+The overview automatically groups Alfred's Home Alone, Vacation Mode, Away Mode and Guest Mode helpers into a **Home Modes** card. Discovery matches `input_boolean` entity IDs or friendly names and respects `exclude`. Each mode has its own on/off control; existing Home Assistant automations determine its effects. Hide or reorder the card with Customise.
+
+For custom entity names, configure the home card explicitly (`entities: []` disables discovery of modes):
+
+```yaml
+modes:
+  entities:
+    - entity: input_boolean.alfred_s_home_alone
+      name: Alfred's Home Alone
+    - entity: input_boolean.vacation_mode
+    - entity: input_boolean.away_mode
+    - entity: input_boolean.guest_mode
+```
+
+For a standalone card, use `type: custom:flatwhite-modes-card` with the same `entities` list and an optional `name`.
