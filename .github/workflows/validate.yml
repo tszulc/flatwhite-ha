@@ -37,6 +37,7 @@ jobs:
           path: artifacts/e2e/
           retention-days: 7
   hacs:
+    if: github.repository == 'flatwhiteflow/flatwhite-ha'
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main
