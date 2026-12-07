@@ -7,7 +7,7 @@ export interface ModesConfig { entities: HomeMode[]; name?: string; }
 
 export class FlatwhiteModesCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
-  private card = el('article', 'modes light');
+  private card = el('article', 'home-modes light');
   private heading = el('h2');
   private list = el('div', 'list');
   private error = el('p', 'error');
