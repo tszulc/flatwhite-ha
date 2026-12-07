@@ -289,6 +289,43 @@ async function performance(churn, nolens) {
   await context.close();
 }
 
+async function pondScenario(name, options) {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(`${server.url}/?pond=1&churn=20${bundleQuery}`);
+  await page.waitForFunction(() => window.harness?.ready);
+  const home = page.locator('flatwhite-home-card');
+  const pond = home.locator('flatwhite-pond-card');
+  await count(pond, 1);
+  await text(pond.locator('.reading'), '-2.4°C');
+  await text(pond.locator('.status'), 'Winter mode · On');
+  await reveal(page, pond);
+  await pond.getByRole('button', {name:'Turn off de-icer'}).click();
+  await text(pond.locator('.state'), 'Off');
+  assert.deepEqual(await callLog(page), [{domain:'switch',service:'turn_off',data:{entity_id:'switch.backyard_pond'}}]);
+  await page.evaluate(() => harness.patch('input_boolean.pond_winter_mode', 'off'));
+  await text(pond.locator('.equipment'), 'Pump');
+  await pond.getByRole('button', {name:'Turn on pump'}).click();
+  await text(pond.locator('.state'), 'On');
+  await screenshot(pond, `${name}-pond`);
+  await configure(page, {customise:{overview:{hidden:['pond']}}});
+  await count(pond, 0);
+  await home.locator('.dock button').filter({hasText:'Backyard'}).click();
+  await count(pond, 1);
+  await text(pond.locator('h2'), 'Pond');
+  await screenshot(pond, `${name}-pond-backyard`);
+  await page.evaluate(() => harness.patch('switch.backyard_pond', 'unavailable'));
+  assert.equal(await pond.locator('button').isDisabled(), true);
+  await home.getByRole('button', {name:'Switch to dark mode'}).click();
+  await poll(() => pond.locator('article').evaluate(e => e.classList.contains('dark')), Boolean, 'Pond follows dark mode');
+  assert.equal(await pond.evaluate(e => e.scrollWidth <= e.clientWidth), true);
+  assert.deepEqual(errors, []);
+  report.scenarios.push({name:`pond-${name}`,result:'passed'});
+  await context.close();
+}
+
 try {
   if (!process.argv.includes('--perf-only')) {
     await functional('desktop', { viewport: { width: 1280, height: 900 } });
@@ -297,6 +334,8 @@ try {
     await energyScenario('desktop',{viewport:{width:1280,height:900}});
     await energyScenario('pixel7',devices['Pixel 7']);
     await energyScenario('compact-dark',{viewport:{width:320,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    await pondScenario('desktop',{viewport:{width:1280,height:900}});
+    await pondScenario('pixel7',devices['Pixel 7']);
   }
   if (!process.argv.includes('--functional-only')) for (const churn of [0, 20]) for (const nolens of [false, true]) await performance(churn, nolens);
   report.result = 'passed';

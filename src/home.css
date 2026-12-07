@@ -526,3 +526,5 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .presence-pill.is-home .presence-icon { color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, transparent); }
 
 .bento > flatwhite-humidifier-card { order: 10; }
+
+.bento > flatwhite-pond-card { order: 10; }

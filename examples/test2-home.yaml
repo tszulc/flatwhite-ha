@@ -6,7 +6,12 @@ camera:
   name: Garage camera
   events:
     - binary_sensor.amcrest_camera_motion_detected
+pond:
+  entity: switch.backyard_pond
+  temperature: sensor.pond_outdoor_temperature
+  winter_mode: input_boolean.pond_winter_mode
 placement:
+  pond: backyard
   camera: garage
 network:
   pi_hole:
@@ -46,6 +51,7 @@ customise:
       - living_room
       - kitchen
       - dining_room
+      - backyard
       - back_entry
       - stairs
       - basement_stairs
