@@ -257,16 +257,16 @@ describe('Home card: an identical update changes no DOM node', async () => {
     card.hass = live;
     expect([...root.querySelectorAll('.locks-card .room-detail')].map(n => n.textContent)).toEqual(['Unlocked', 'Locked', 'Jammed', 'Unavailable']);
     expect(root.querySelector('.rooms-card')!.nextElementSibling).toBe(root.querySelector('.locks-card'));
-    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-control')!;
-    expect(root.querySelector('.activities')!.children[1].getAttribute('data-key')).toBe('locks');
+    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="lock-lock.front"] .activity-control')!;
+    expect(root.querySelector('.activities')!.children[1].getAttribute('data-key')).toBe('lock-lock.front');
     expect(domChanges(root, () => { card.hass = again(live); })).toBe(0);
     const now = Date.now;
     try {
       let time = now(); Date.now = () => time;
-      pill().click(); time += 4100;
+      pill().click(); time += 4000;
       pill().click(); expect(calls).toEqual([]);
     } finally { Date.now = now; }
-    expect(pill().getAttribute('aria-label')).toBe('Confirm: lock all unlocked locks');
+    expect(pill().getAttribute('aria-label')).toBe('Confirm: lock front');
     pill().click(); await settle();
     expect(calls).toEqual([['lock', 'lock', { entity_id: 'lock.front' }]]);
     states['lock.front'].state = 'locked'; card.hass = again(live);
@@ -276,6 +276,28 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(root.querySelector('.locks-card')).toBeNull();
   });
 
+  test('each unlocked lock has its own pill and independent confirmation', async () => {
+    const { card, hass, root } = await setup();
+    const calls: unknown[] = [];
+    const live = { ...hass, states: { ...hass.states, 'lock.front': ent('lock.front', 'unlocked'), 'lock.back': ent('lock.back', 'unlocked') },
+      callService: async (...args: unknown[]) => { calls.push(args); } };
+    card.setConfig({ ...config, locks: [{ entity: 'lock.front', name: 'Front door' }, { entity: 'lock.back', name: 'Back door' }] });
+    card.hass = live;
+    const pill = (id: string) => root.querySelector<HTMLButtonElement>(`[data-key="lock-lock.${id}"] .activity-control`)!;
+    expect([...root.querySelectorAll('[data-key^="lock-"] .activity-title')].map(n => n.textContent)).toEqual(['Front door', 'Back door']);
+    pill('front').click();
+    expect(pill('back').getAttribute('aria-label')).toBe('Lock Back door');
+    pill('back').click(); expect(calls).toEqual([]);
+    expect(pill('front').getAttribute('aria-label')).toBe('Confirm: lock Front door');
+    pill('front').click(); await settle();
+    expect(calls).toEqual([['lock', 'lock', { entity_id: 'lock.front' }]]);
+    expect(pill('back').getAttribute('aria-label')).toBe('Confirm: lock Back door');
+    live.states['lock.front'].state = 'locked'; card.hass = again(live);
+    expect(pill('front')).toBeNull(); expect(pill('back')).not.toBeNull();
+    pill('back').click(); await settle();
+    expect(calls).toEqual([['lock', 'lock', { entity_id: 'lock.front' }], ['lock', 'lock', { entity_id: 'lock.back' }]]);
+  });
+
   test('locks discover without areas, respect exclusions and report failed locking', async () => {
     const { card, hass, root } = await setup();
     const live = { ...hass, states: { 'lock.front': ent('lock.front', 'unlocked', { friendly_name: 'Front door' }), 'lock.back': ent('lock.back', 'unlocked') },
@@ -283,9 +305,9 @@ describe('Home card: an identical update changes no DOM node', async () => {
     card.setConfig({ exclude: ['lock.back'] }); card.hass = live;
     expect(root.querySelectorAll('.locks-card .room-row').length).toBe(1);
     expect(root.querySelector('.locks-card .room-name')!.textContent).toBe('Front door');
-    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-control')!;
+    const pill = () => root.querySelector<HTMLButtonElement>('[data-key="lock-lock.front"] .activity-control')!;
     card.hass = { ...live, connection: { connected: false } };
-    pill().click(); expect(pill().getAttribute('aria-label')).toBe('Lock all unlocked locks');
+    pill().click(); expect(pill().getAttribute('aria-label')).toBe('Lock Front door');
     expect(root.querySelector('.locks-card .room-detail')!.textContent).toBe('Unavailable');
     card.hass = live; pill().click(); pill().click(); await settle();
     expect(root.querySelector<HTMLElement>('.service-error')!.hidden).toBe(false);
