@@ -15,3 +15,8 @@ select { width: 100%; font: inherit; color: var(--fg); background: var(--well); 
 button:disabled, input:disabled, select:disabled { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .error { margin: 0; color: var(--danger); font-size: 13px; }
+.details { margin: 0; display: grid; gap: 14px; font-size: 14px; }
+.details > div { display: flex; justify-content: space-between; gap: 16px; }
+dt { color: var(--muted); }
+dd { margin: 0; text-align: right; }
+.empty dd { color: var(--danger); }
