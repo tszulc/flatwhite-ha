@@ -1,3 +1,4 @@
+import {FlatwhiteModesCard} from './modes';
 import {FlatwhitePondCard} from './pond';
 import {FlatwhiteHumidifierCard} from './humidifier';
 import {FlatwhiteCoffeeCard} from './coffee';
@@ -26,6 +27,7 @@ if(!customElements.get('flatwhite-weather-card'))customElements.define('flatwhit
 if(!customElements.get('flatwhite-thermostat-card'))customElements.define('flatwhite-thermostat-card',FlatwhiteThermostatCard);
 if(!customElements.get('flatwhite-humidifier-card'))customElements.define('flatwhite-humidifier-card',FlatwhiteHumidifierCard);
 if(!customElements.get('flatwhite-pond-card'))customElements.define('flatwhite-pond-card',FlatwhitePondCard);
+if(!customElements.get('flatwhite-modes-card'))customElements.define('flatwhite-modes-card',FlatwhiteModesCard);
 if(!customElements.get('flatwhite-home-card'))customElements.define('flatwhite-home-card',FlatwhiteHomeCard);
 const registry=(window as any).customCards||((window as any).customCards=[]);
 if(!registry.some((c:any)=>c.type==='flatwhite-coffee-card'))registry.push({type:'flatwhite-coffee-card',name:'La Marzocco',description:'Micra, original Mini and Mini R. Real finishes and machine controls.',preview:true});
@@ -45,3 +47,5 @@ if(!registry.some((c:any)=>c.type==='flatwhite-thermostat-card'))registry.push({
 if(!registry.some((c:any)=>c.type==='flatwhite-humidifier-card'))registry.push({type:'flatwhite-humidifier-card',name:'Humidifier',description:'Humidity, target, power and modes.',preview:false});
 
 if(!registry.some((c:any)=>c.type==='flatwhite-pond-card'))registry.push({type:'flatwhite-pond-card',name:'Pond',description:'Outdoor temperature, winter mode and pump or de-icer power.',preview:false});
+
+if(!registry.some((c:any)=>c.type==='flatwhite-modes-card'))registry.push({type:'flatwhite-modes-card',name:'Home Modes',description:'Independent on/off controls for home modes.',preview:false});
