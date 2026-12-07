@@ -276,7 +276,7 @@ photos: /local/flatwhite-home/photos
 ```
 
 
-The humidifier discovers read-only mist output, mist temperature, and water-tank status from entities on its own device. Discovery matches translation keys or entity ID suffixes (`mist_output`, `mist_temperature`, `water_tank_empty`), and NOMA iQ registry identifiers even after entity renames. Disabled entities and ambiguous matches are skipped. Optional `mist_output`, `mist_temperature`, and `water_tank_empty` entity IDs override discovery; an empty string hides that row. Without registry access, explicit mappings still work. Missing or unavailable readings are shown explicitly; an empty tank is highlighted.
+The humidifier discovers mist output, mist temperature, and water-tank status from entities on its own device. Discovery matches translation keys or entity ID suffixes (`mist_output`, `mist_temperature`, `water_tank_empty`), and NOMA iQ registry identifiers even after entity renames. Disabled entities and ambiguous matches are skipped. Optional `mist_output`, `mist_temperature`, and `water_tank_empty` entity IDs override discovery; an empty string hides that control or tank status. Without registry access, explicit mappings still work. Mist output and temperature use dropdowns populated from their select entities. Water-tank status appears beside the main status as `Empty` or `Full`, with an empty tank highlighted; unknown, unavailable, or missing tank states are omitted. Current humidity uses `sensor.thermostat_humidity` when present, falling back to the humidifier’s own reading when that sensor is absent. Missing or unavailable readings are shown explicitly.
 
 ### Choosing a car
 
