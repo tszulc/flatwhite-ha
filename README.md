@@ -199,7 +199,7 @@ Done saves to the dashboard itself, so it looks the same on every device and eve
 
 Everything below is optional. Anything you set replaces what Flatwhite would have found for that option, so you can override just the lights and let it find the rest.
 
-The **Locks** card appears after Rooms and shows every discovered lock, including locks without an area. Each unlocked lock has its own pill after the presence pills; tap its lock button twice within four seconds to lock that door. Tap a card row for Home Assistant details. Discovery respects `exclude`; set `locks: []` to omit locks, or supply `locks: [{entity: lock.front_door, name: Front door}]` explicitly. The `locks` overview key supports ordering and hiding in Customise.
+The **Locks** card appears after Rooms and shows every discovered lock, including locks without an area. Unlocked locks share one pill after the presence pills, showing their count and names; tap its lock button twice within four seconds to lock all unlocked doors. Confirmation resets if the set of unlocked doors changes. Tap a card row for Home Assistant details. Discovery respects `exclude`; set `locks: []` to omit locks, or supply `locks: [{entity: lock.front_door, name: Front door}]` explicitly. The `locks` overview key supports ordering and hiding in Customise.
 
 ```yaml
 type: custom:flatwhite-home-card
