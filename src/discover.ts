@@ -1,3 +1,4 @@
+import type {ModesConfig} from './modes';
 import type {PondConfig} from './pond';
 import type {Hass} from './types';
 import {energyFromPreferences,type EnergySettings} from './energy-sources';
@@ -16,6 +17,7 @@ type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energ
 /** Select exactly one Home Assistant car device; an unmatched selection never falls back to another car. */
 export interface CarSelection {device:string;}
 export interface Discovered {
+  modes?:ModesConfig;
   locks?:{entity:string;name:string;room?:string}[];water_bowl?:Light;weather?:string;coffee?:{entity:string};rooms?:Room[];lights?:Light[];media?:Media[];tv?:string;
   tesla?:TeslaConfig;vacuum?:string;printer?:{prefix:string;name?:string};dishwasher?:string;
   network?:{ping?:string;speedtest?:string;dns?:string;devices?:{prefix:string;name?:string;icon?:string}[]};
@@ -72,7 +74,11 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
   const prefixOf=(id:string,domain:string,suffix:string)=>id.startsWith(domain+'.')&&id.endsWith(suffix)?id.slice(domain.length+1,-suffix.length):undefined;
   /** First entity whose id has the shape, preferring one from the expected integration. */
   const find=(domain:string,suffix:string,platforms:string[]=[],ok:(id:string)=>boolean=()=>true)=>{const all=ids.filter(id=>prefixOf(id,domain,suffix)!==undefined&&ok(id));return all.find(id=>platforms.includes(platform(id)||''))||all[0];};
-  const out:Discovered={};const placement:Partial<Record<Card,string>>={};const place=(card:Card,id?:string)=>{const a=id&&areaOf(id);if(a)placement[card]=a;};
+  const out:Discovered={};
+  const modes=ids.filter(id=>id.startsWith('input_boolean.')&&visible(id)&&!reg[id]?.disabled_by&&
+    [id.split('.')[1],friendly(id)].some(name=>/^(?:alfred ?s? home alone|vacation mode|away mode|guest mode)$/.test(name.toLowerCase().replace(/['’]/g,'').replace(/_/g,' ').replace(/\s+/g,' ').trim())));
+  if(modes.length)out.modes={entities:modes.map(entity=>({entity}))};
+  const placement:Partial<Record<Card,string>>={};const place=(card:Card,id?:string)=>{const a=id&&areaOf(id);if(a)placement[card]=a;};
 
   out.weather=ids.find(id=>id==='weather.forecast_home')||ids.find(id=>id.startsWith('weather.'));
 

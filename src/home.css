@@ -535,3 +535,5 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .bento > flatwhite-pond-card { order: 10; }
 
 @container (min-width: 1061px) { .room-page .lights-grid, .water-bowl-section .lights-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.bento > flatwhite-modes-card { order: 10; }

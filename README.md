@@ -276,7 +276,7 @@ photos: /local/flatwhite-home/photos
 ```
 
 
-The humidifier discovers read-only mist output, mist temperature, and water-tank status from entities on its own device. Discovery matches translation keys or entity ID suffixes (`mist_output`, `mist_temperature`, `water_tank_empty`), and NOMA iQ registry identifiers even after entity renames. Disabled entities and ambiguous matches are skipped. Optional `mist_output`, `mist_temperature`, and `water_tank_empty` entity IDs override discovery; an empty string hides that row. Without registry access, explicit mappings still work. Missing or unavailable readings are shown explicitly; an empty tank is highlighted.
+The humidifier discovers mist output, mist temperature, and water-tank status from entities on its own device. Discovery matches translation keys or entity ID suffixes (`mist_output`, `mist_temperature`, `water_tank_empty`), and NOMA iQ registry identifiers even after entity renames. Disabled entities and ambiguous matches are skipped. Optional `mist_output`, `mist_temperature`, and `water_tank_empty` entity IDs override discovery; an empty string hides that control or tank status. Without registry access, explicit mappings still work. Mist output and temperature use dropdowns populated from their select entities. Water-tank status appears beside the main status as `Empty` or `Full`, with an empty tank highlighted; unknown, unavailable, or missing tank states are omitted. Current humidity uses `sensor.thermostat_humidity` when present, falling back to the humidifier’s own reading when that sensor is absent. Missing or unavailable readings are shown explicitly.
 
 ### Choosing a car
 
@@ -344,3 +344,21 @@ MIT. Product names and trademarks belong to their owners. This project isn't aff
 See [dashboard customizations](docs/customizations.md) for Pi-hole/router telemetry, monitored-device electricity, thermostat controls, camera refinements, presence pills, and the [Test2 Home example](examples/test2-home.yaml).
 
 Room pages show lights first, with three light tiles per row on desktop. Climate, pond, security and media have their own sections. Cameras and locks share the security section. Locks follow their entity or device area; visible water bowl switches (named “Water Bowl” or containing `water_bowl` in their entity ID) appear in their assigned room with a power toggle. Explicit YAML can set `locks: [{entity: lock.halo_select, name: Back door, room: back_entry}]` and `water_bowl: {entity: switch.water_bowl_powerswitch, name: Water bowl, room: dining_room}`.
+
+### Home Modes
+
+The overview automatically groups Alfred's Home Alone, Vacation Mode, Away Mode and Guest Mode helpers into a **Home Modes** card. Discovery matches `input_boolean` entity IDs or friendly names and respects `exclude`. Each mode has its own on/off control; existing Home Assistant automations determine its effects. Hide or reorder the card with Customise.
+
+For custom entity names, configure the home card explicitly (`entities: []` disables discovery of modes):
+
+```yaml
+modes:
+  entities:
+    - entity: input_boolean.alfred_s_home_alone
+      name: Alfred's Home Alone
+    - entity: input_boolean.vacation_mode
+    - entity: input_boolean.away_mode
+    - entity: input_boolean.guest_mode
+```
+
+For a standalone card, use `type: custom:flatwhite-modes-card` with the same `entities` list and an optional `name`.
