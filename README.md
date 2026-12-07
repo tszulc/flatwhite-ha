@@ -220,7 +220,12 @@ media:
 # car: { device: YOUR_HOME_ASSISTANT_DEVICE_ID }  # choose the initial car when you have several
 tesla: { prefix: my_model_3, name: Model 3 }     # entity prefix, e.g. sensor.my_model_3_battery_level
 vacuum: vacuum.my_robot
-humidifier: { entity: humidifier.master_bedroom_master_bedroom_humidifier, name: Master bedroom humidifier }
+humidifier:
+  entity: humidifier.master_bedroom_master_bedroom_humidifier
+  name: Master bedroom humidifier
+  mist_output: select.master_bedroom_master_bedroom_humidifier_mist_output
+  mist_temperature: select.master_bedroom_master_bedroom_humidifier_mist_temperature
+  water_tank_empty: binary_sensor.master_bedroom_master_bedroom_humidifier_water_tank_empty
 camera: { entity: camera.garden_hd_stream, prefix: garden }   # prefix: Tapo controls (switch.garden_privacy …); leave out for live view only
 printer: { prefix: p1s_01p00a000000000 }   # Bambu Lab entity prefix, e.g. sensor.p1s_…_print_status
 network:
@@ -265,6 +270,8 @@ tv_screen: { left: 0.8, top: 1.7, width: 98.3, height: 90.2 }   # % of tv.webp
 photos: /local/flatwhite-home/photos
 ```
 
+
+The humidifier's optional `mist_output`, `mist_temperature`, and `water_tank_empty` entity IDs add read-only status rows. Missing or unavailable readings are shown explicitly; an empty tank is highlighted.
 
 ### Choosing a car
 

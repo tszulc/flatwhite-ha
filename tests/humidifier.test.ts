@@ -70,3 +70,28 @@ test('service failure is visible and allows retry', async () => {
   expect(root.querySelector('.error')?.textContent).toContain('Device offline');
   expect(root.querySelector('button')!.disabled).toBe(false);
 });
+test('optional mist and tank states update while the humidifier is off', () => {
+  const { card, root, hass } = setup('off', { current_humidity: null });
+  const output = 'select.humidifier_mist_output';
+  const temperature = 'select.humidifier_mist_temperature';
+  const tank = 'binary_sensor.humidifier_water_tank_empty';
+  card.setConfig({ entity: id, mist_output: output, mist_temperature: temperature, water_tank_empty: tank });
+  for (const [entity_id, state] of [[output, 'Low'], [temperature, 'Warm'], [tank, 'off']]) hass.states[entity_id] = { entity_id, state, attributes: {} };
+  card.hass = hass;
+  expect(Array.from(root.querySelectorAll('dd'), node => node.textContent)).toEqual(['Low', 'Warm', 'Not empty']);
+  expect((root.querySelector('.reading') as HTMLElement).hidden).toBe(true);
+  hass.states[output].state = 'High'; hass.states[tank].state = 'on'; card.hass = hass;
+  expect(Array.from(root.querySelectorAll('dd'), node => node.textContent)).toEqual(['High', 'Warm', 'Empty']);
+  expect(root.querySelector('.empty dd')?.textContent).toBe('Empty');
+  hass.states[output].state = 'unknown'; hass.states[temperature].state = 'unavailable'; delete hass.states[tank]; card.hass = hass;
+  expect(Array.from(root.querySelectorAll('dd'), node => node.textContent)).toEqual(['Unknown', 'Unavailable', 'Unavailable']);
+  expect(root.querySelector('.empty')).toBeNull();
+  hass.connection = { connected: false }; card.hass = hass;
+  expect(Array.from(root.querySelectorAll('dd'), node => node.textContent)).toEqual(['Unavailable', 'Unavailable', 'Unavailable']);
+});
+test('unconfigured state rows are hidden and entity domains are validated', () => {
+  const { card, root } = setup();
+  expect((root.querySelector('.details') as HTMLElement).hidden).toBe(true);
+  expect(() => card.setConfig({ entity: id, mist_output: 'switch.mist' })).toThrow('select entity');
+  expect(() => card.setConfig({ entity: id, water_tank_empty: 'select.tank' })).toThrow('binary_sensor entity');
+});
