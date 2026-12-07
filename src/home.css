@@ -525,9 +525,9 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 
 .bento > flatwhite-thermostat-card { order: 3; }
 
-.presence-pill { border: 0; color: var(--fg); padding: 7px 16px 7px 8px; gap: 10px; min-height: 48px; text-align: left; }
-.presence-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--well); color: var(--muted); }
-.presence-icon ha-icon { --mdc-icon-size: 20px; }
+.presence-pill { border: 0; color: var(--fg); padding: 6px 16px 6px 6px; gap: 12px; min-height: 48px; text-align: left; }
+.presence-icon { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--well); color: var(--muted); }
+.presence-icon ha-icon { --mdc-icon-size: 24px; }
 .presence-pill.is-home .presence-icon { color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, transparent); }
 
 .bento > flatwhite-humidifier-card { order: 10; }
