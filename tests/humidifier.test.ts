@@ -78,11 +78,12 @@ test('optional mist and tank states update while the humidifier is off', () => {
   card.setConfig({ entity: id, mist_output: output, mist_temperature: temperature, water_tank_empty: tank });
   for (const [entity_id, state] of [[output, 'Low'], [temperature, 'Warm'], [tank, 'off']]) hass.states[entity_id] = { entity_id, state, attributes: { options: ['Low', 'Medium', 'High', 'Warm', 'Cool'] } };
   card.hass = hass;
-  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.value)).toEqual(['Low', 'Warm']);
+  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details .mist select'), node => node.value)).toEqual(['Low', 'Warm']);
+  expect(Array.from(root.querySelectorAll('.details .field > span'), label => label.textContent)).toEqual(['Mode', 'Output', 'Temperature']);
   expect(root.querySelector('.status')?.textContent).toBe('Off · Full');
   expect((root.querySelector('.reading') as HTMLElement).hidden).toBe(true);
   hass.states[output].state = 'High'; hass.states[tank].state = 'on'; card.hass = hass;
-  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.value)).toEqual(['High', 'Warm']);
+  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details .mist select'), node => node.value)).toEqual(['High', 'Warm']);
   expect(root.querySelector('.status.empty')?.textContent).toBe('Off · Empty');
   for (const state of ['unknown', 'unavailable']) {
     hass.states[tank].state = state; card.hass = hass;
@@ -90,15 +91,15 @@ test('optional mist and tank states update while the humidifier is off', () => {
     expect(root.querySelector('.status.empty')).toBeNull();
   }
   hass.states[output].state = 'unknown'; hass.states[temperature].state = 'unavailable'; delete hass.states[tank]; card.hass = hass;
-  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.selectedOptions[0]?.textContent)).toEqual(['Unknown', 'Unavailable']);
+  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details .mist select'), node => node.selectedOptions[0]?.textContent)).toEqual(['Unknown', 'Unavailable']);
   expect(root.querySelector('.status')?.textContent).toBe('Off');
   expect(root.querySelector('.empty')).toBeNull();
   hass.connection = { connected: false }; card.hass = hass;
-  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.disabled)).toEqual([true, true]);
+  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details .mist select'), node => node.disabled)).toEqual([true, true]);
   expect(root.querySelector('.status')?.textContent).toBe('Unavailable');
 });
 test('unconfigured state rows are hidden and entity domains are validated', () => {
-  const { card, root } = setup();
+  const { card, root } = setup('on', { supported_features: 0 });
   expect((root.querySelector('.details') as HTMLElement).hidden).toBe(true);
   expect(() => card.setConfig({ entity: id, mist_output: 'switch.mist' })).toThrow('select entity');
   expect(() => card.setConfig({ entity: id, water_tank_empty: 'select.tank' })).toThrow('binary_sensor entity');
@@ -116,14 +117,14 @@ test('discovers only matching, enabled entities on the selected device', () => {
   };
   for (const [entity_id, state] of [[output, 'Low'], [temperature, 'Warm'], [tank, 'on']]) hass.states[entity_id] = { entity_id, state, attributes: { options: ['Low', 'Medium', 'High', 'Warm', 'Cool'] } };
   card.hass = hass;
-  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.value)).toEqual(['Low', 'Warm']);
+  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details .mist select'), node => node.value)).toEqual(['Low', 'Warm']);
   hass.entities['select.duplicate_mist_output'] = { device_id: 'bedroom' }; card.hass = hass;
-  expect((root.querySelector('.details > label') as HTMLElement).hidden).toBe(true);
+  expect((root.querySelector('.details > .mist') as HTMLElement).hidden).toBe(true);
   card.setConfig({ entity: id, mist_output: output, water_tank_empty: '' });
-  expect((root.querySelector('.details > label') as HTMLElement).hidden).toBe(false);
+  expect((root.querySelector('.details > .mist') as HTMLElement).hidden).toBe(false);
   expect(root.querySelector('.status')?.textContent).toBe('On');
   card.setConfig({ entity: 'humidifier.other' });
-  expect((root.querySelector('.details') as HTMLElement).hidden).toBe(true);
+  expect(Array.from(root.querySelectorAll<HTMLElement>('.details .mist'), row => row.hidden)).toEqual([true, true]);
 });
 test('full registry discovers renamed NOMA iQ entities and refreshes when registry metadata changes', async () => {
   const { card, root, hass } = setup();
@@ -135,7 +136,7 @@ test('full registry discovers renamed NOMA iQ entities and refreshes when regist
   const requests: unknown[] = [];
   hass.callWS = async message => { requests.push(message); return rows; };
   card.hass = hass; await Promise.resolve();
-  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.value)).toEqual(['High', 'Cool']);
+  expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details .mist select'), node => node.value)).toEqual(['High', 'Cool']);
   card.hass = hass; await Promise.resolve();
   expect(requests).toEqual([{ type: 'config/entity_registry/list' }]);
   hass.entities = { [id]: { device_id: 'bedroom' } }; card.hass = hass; await Promise.resolve();
@@ -148,9 +149,9 @@ test('registry lookup failure preserves explicit mappings and frontend discovery
   hass.states[output] = { entity_id: output, state: 'Medium', attributes: { options: ['Low', 'Medium', 'High', 'Warm', 'Cool'] } };
   hass.callWS = async () => { throw new Error('Registry unavailable'); };
   card.hass = hass; await Promise.resolve();
-  expect(root.querySelector<HTMLSelectElement>('.details select')?.value).toBe('Medium');
+  expect(root.querySelector<HTMLSelectElement>('.details .mist select')?.value).toBe('Medium');
   card.setConfig({ entity: id, mist_output: output });
-  expect(root.querySelector<HTMLSelectElement>('.details select')?.value).toBe('Medium');
+  expect(root.querySelector<HTMLSelectElement>('.details .mist select')?.value).toBe('Medium');
 });
 
 
@@ -176,7 +177,7 @@ test('mist dropdowns use select options and services, guard unavailable controls
   card.setConfig({ entity: id, mist_output: output, mist_temperature: temperature });
   for (const entity_id of [output, temperature]) hass.states[entity_id] = { entity_id, state: 'low', attributes: { options: ['low', 'high'] } };
   card.hass = hass;
-  const selects = root.querySelectorAll<HTMLSelectElement>('.details select');
+  const selects = root.querySelectorAll<HTMLSelectElement>('.details .mist select');
   expect(Array.from(selects[0].options, o => o.textContent)).toEqual(['Low', 'High']);
   for (const select of selects) {
     select.value = 'high'; select.dispatchEvent(new Event('change')); await Promise.resolve();

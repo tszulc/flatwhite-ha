@@ -27,8 +27,8 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
   private modeField = el('label', 'field');
   private details = el('div', 'details');
   private states = [
-    { key: 'mist_output', label: 'Mist output', row: el('label', 'field'), value: el('select') },
-    { key: 'mist_temperature', label: 'Mist temperature', row: el('label', 'field'), value: el('select') },
+    { key: 'mist_output', label: 'Output', row: el('label', 'field mist'), value: el('select') },
+    { key: 'mist_temperature', label: 'Temperature', row: el('label', 'field mist'), value: el('select') },
   ] as const;
   private error = el('p', 'error');
 
@@ -45,6 +45,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     });
     this.targetField.append(this.targetLabel, this.target);
     this.modeField.append(el('span', '', 'Mode'), this.mode);
+    this.details.append(this.modeField);
     this.mode.addEventListener('change', () => {
       if (this.data?.states[this.config.entity]?.attributes.available_modes?.includes(this.mode.value)) void this.call('set_mode', { mode: this.mode.value });
     });
@@ -58,7 +59,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
         this.update();
       });
     }
-    this.card.append(header, this.current, this.targetField, this.modeField, this.details, this.error);
+    this.card.append(header, this.current, this.targetField, this.details, this.error);
     this.root.append(style, this.card);
   }
 
@@ -153,7 +154,6 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
       field.value.value = available ? entity.state : '';
       field.value.disabled = !online || this.busy || !available || !options.length;
     }
-    this.details.hidden = !this.states.some(field => bindings[field.key]);
     const target = typeof a.humidity === 'number' && Number.isFinite(a.humidity);
     this.targetField.hidden = !target;
     this.target.min = String(a.min_humidity ?? 0); this.target.max = String(a.max_humidity ?? 100);
@@ -161,6 +161,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     this.target.disabled = !online || this.busy;
     const modes: string[] = Array.isArray(a.available_modes) ? a.available_modes.filter((v: unknown) => typeof v === 'string') : [];
     this.modeField.hidden = !(Number(a.supported_features) & 1) || !modes.length;
+    this.details.hidden = this.modeField.hidden && !this.states.some(field => bindings[field.key]);
     setChildren(this.mode, JSON.stringify(modes), () => modes.map(value => { const o = el('option', '', readable(value)); o.value = value; return o; }));
     this.mode.value = a.mode || ''; this.mode.disabled = !online || this.busy;
   }
