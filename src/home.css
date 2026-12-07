@@ -147,7 +147,9 @@ flatwhite-coffee-card, .media-card { min-height: 380px; }
 .bento.room-page > .lights-section, .bento.room-page > .glances, .bento.room-page > .empty-room, .bento.room-page > :only-child { grid-column: 1 / -1; }
 .bento.room-page > .lights-section { order: 0; }
 .bento.room-page > .room-section, .bento.room-page > .water-bowl-section { grid-column: 1 / -1; order: 1; }
-.room-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.room-section { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.room-section > * { grid-column: span 6; min-width: 0; }
+@container (min-width: 681px) { .room-section > :is(flatwhite-humidifier-card, .locks-card, flatwhite-camera-card) { grid-column: span 4; } }
 .room-section > .section-heading { grid-column: 1 / -1; margin-bottom: 0; }
 .bento.room-page > flatwhite-energy-card { grid-column: span 8; }
 
@@ -373,6 +375,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 @container (max-width: 680px) {
   .bento.bento > *, .bento.room-page > *, .bento.room-page > flatwhite-energy-card { grid-column: 1 / -1; }
   .room-section { grid-template-columns: minmax(0, 1fr); }
+  .room-section > * { grid-column: 1 / -1; }
   /* The four-appliance pairing rule above is more specific than `.bento.bento > *`; one column here too. */
   .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card), .bento.room-page > flatwhite-printer-card { grid-column: 1 / -1; }
   h1 { font-size: 30px; }
@@ -485,6 +488,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 /* Rooms sits beside the weather: let the weather set the row's height and scroll the room list inside it. */
 .bento > .rooms-card { height: 0; min-height: 100%; }
 .bento > .locks-card { height: auto; min-height: 0; }
+.room-section > .locks-card { height: 172px; align-self: start; }
 .rooms-list { min-height: 0; }
 @container (max-width: 680px) { .bento > .rooms-card { height: auto; min-height: 0; } }
 

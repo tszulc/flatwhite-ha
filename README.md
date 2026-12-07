@@ -347,7 +347,7 @@ Room pages show lights first, with three light tiles per row on desktop. Climate
 
 ### Home Modes
 
-The overview automatically groups Alfred's Home Alone, Vacation Mode, Away Mode and Guest Mode helpers into a **Home Modes** card. Discovery matches `input_boolean` entity IDs or friendly names and respects `exclude`. Each mode has its own on/off control; existing Home Assistant automations determine its effects. Hide or reorder the card with Customise.
+The overview automatically groups Alfred's Home Alone, Vacation Mode, Away Mode and Guest Mode helpers into a **Home Modes** card. It also includes `input_boolean.christmas_lighting_enabled` as **Holiday Season**. Discovery matches `input_boolean` entity IDs or friendly names and respects `exclude`. Each mode has its own on/off control; existing Home Assistant automations determine its effects. Hide or reorder the card with Customise.
 
 For custom entity names, configure the home card explicitly (`entities: []` disables discovery of modes):
 
@@ -359,6 +359,8 @@ modes:
     - entity: input_boolean.vacation_mode
     - entity: input_boolean.away_mode
     - entity: input_boolean.guest_mode
+    - entity: input_boolean.christmas_lighting_enabled
+      name: Holiday Season
 ```
 
 For a standalone card, use `type: custom:flatwhite-modes-card` with the same `entities` list and an optional `name`.
