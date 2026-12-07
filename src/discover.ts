@@ -76,8 +76,8 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
   const find=(domain:string,suffix:string,platforms:string[]=[],ok:(id:string)=>boolean=()=>true)=>{const all=ids.filter(id=>prefixOf(id,domain,suffix)!==undefined&&ok(id));return all.find(id=>platforms.includes(platform(id)||''))||all[0];};
   const out:Discovered={};
   const modes=ids.filter(id=>id.startsWith('input_boolean.')&&visible(id)&&!reg[id]?.disabled_by&&
-    [id.split('.')[1],friendly(id)].some(name=>/^(?:alfred ?s? home alone|vacation mode|away mode|guest mode)$/.test(name.toLowerCase().replace(/['’]/g,'').replace(/_/g,' ').replace(/\s+/g,' ').trim())));
-  if(modes.length)out.modes={entities:modes.map(entity=>({entity}))};
+    (id==='input_boolean.christmas_lighting_enabled'||[id.split('.')[1],friendly(id)].some(name=>/^(?:alfred ?s? home alone|vacation mode|away mode|guest mode)$/.test(name.toLowerCase().replace(/['’]/g,'').replace(/_/g,' ').replace(/\s+/g,' ').trim()))));
+  if(modes.length)out.modes={entities:modes.map(entity=>entity==='input_boolean.christmas_lighting_enabled'?{entity,name:'Holiday Season'}:{entity})};
   const placement:Partial<Record<Card,string>>={};const place=(card:Card,id?:string)=>{const a=id&&areaOf(id);if(a)placement[card]=a;};
 
   out.weather=ids.find(id=>id==='weather.forecast_home')||ids.find(id=>id.startsWith('weather.'));

@@ -30,6 +30,27 @@ test('discovers the four home modes, including renamed helpers, respecting exclu
   hass.states['input_boolean.custom_helper'] = { entity_id: 'input_boolean.custom_helper', state: 'on', attributes: { friendly_name: 'Guest Mode' } };
   expect(discover(hass).modes?.entities).toContainEqual({ entity: 'input_boolean.custom_helper' });
 });
+test('discovers Holiday Season by entity ID, labels and toggles it, respecting visibility', async () => {
+  const { card, root, hass, calls } = setup();
+  const entity = 'input_boolean.christmas_lighting_enabled';
+  hass.states[entity] = { entity_id: entity, state: 'off', attributes: { friendly_name: 'Christmas lighting enabled' } };
+  const modes = discover(hass).modes!;
+  expect(modes.entities).toContainEqual({ entity, name: 'Holiday Season' });
+  card.setConfig(modes); card.hass = hass;
+  const toggle = root.querySelector<HTMLButtonElement>('[aria-label="Turn on Holiday Season"]')!;
+  expect(root.querySelector('.control:last-child .name')?.textContent).toBe('Holiday Season');
+  toggle.click(); await Promise.resolve();
+  expect(calls).toEqual([['input_boolean', 'turn_on', { entity_id: entity }]]);
+  hass.states[entity].state = 'on'; card.hass = hass;
+  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  toggle.click(); await Promise.resolve();
+  expect(calls[1]).toEqual(['input_boolean', 'turn_off', { entity_id: entity }]);
+  expect(discover(hass, [entity]).modes?.entities).not.toContainEqual({ entity, name: 'Holiday Season' });
+  for (const registry of [{ hidden: true }, { disabled_by: 'user' }]) {
+    hass.entities = { [entity]: registry };
+    expect(discover(hass).modes?.entities).not.toContainEqual({ entity, name: 'Holiday Season' });
+  }
+});
 test('independent toggles use explicit on/off commands and update in place', async () => {
   const { card, root, hass, calls } = setup();
   const buttons = root.querySelectorAll('button');
