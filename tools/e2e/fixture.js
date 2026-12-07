@@ -13,6 +13,12 @@ function add(id, state, attributes = {}, registry = {}) {
   states[id] = { entity_id: id, state, attributes };
   entities[id] = { entity_id: id, ...registry };
 }
+if (params.has('pond')) {
+  areas.backyard = { area_id: 'backyard', name: 'Backyard' };
+  add('switch.backyard_pond', 'on', { friendly_name: 'Backyard pond' }, { area_id: 'backyard' });
+  add('sensor.pond_outdoor_temperature', '-2.4', { unit_of_measurement: '°C' });
+  add('input_boolean.pond_winter_mode', 'on');
+}
 if (params.has('humidifier')) {
   areas.master_bedroom = { area_id: 'master_bedroom', name: 'Master bedroom' };
   add('humidifier.master_bedroom_master_bedroom_humidifier', 'on', { friendly_name: 'Master bedroom humidifier', current_humidity: 41, humidity: 50, min_humidity: 30, max_humidity: 80, supported_features: 1, available_modes: ['auto', 'sleep'], mode: 'auto', action: 'humidifying' }, { area_id: 'master_bedroom' });

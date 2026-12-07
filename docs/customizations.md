@@ -91,3 +91,24 @@ The tag triggers `.github/workflows/release.yml`, which checks the version, runs
 For HACS, use the `tszulc/flatwhite-ha` custom dashboard repository and install its `1.6.0` release once available. The fork's HACS validation currently requires valid repository topics and GitHub issues to be enabled; these are repository settings, not bundle build failures.
 
 For a manual install, copy the built or released `flatwhite-home.js` to `config/www/flatwhite-home/flatwhite-home.js`. Set the JavaScript module resource URL to `/local/flatwhite-home/flatwhite-home.js?v=1.6.0` and reload the dashboard so clients fetch the new bundle. Keep the existing dashboard YAML, adding the humidifier entity and its placement as shown in the main README. Building or merging alone does not update the running Home Assistant dashboard.
+
+## Pond
+
+The Pond card discovers `switch.backyard_pond`, shows `sensor.pond_outdoor_temperature` and the read-only `input_boolean.pond_winter_mode` status, and appears on Overview and the Backyard area page. The switch is labelled **De-icer** while winter mode is on and **Pump** otherwise. Only its power button sends a switch command; winter mode is never changed by the card.
+
+For explicit configuration (also recorded in the Test2 example):
+
+```yaml
+pond:
+  entity: switch.backyard_pond
+  temperature: sensor.pond_outdoor_temperature
+  winter_mode: input_boolean.pond_winter_mode
+placement:
+  pond: backyard
+```
+
+The standalone card is `custom:flatwhite-pond-card` with the same options. Normal discovery uses the existing Backyard area, falling back to the switch's area if Backyard does not exist. The standard customization controls can move or hide it. Missing readings show a dash; unavailable or disconnected power controls are disabled.
+
+![Pond card with winter mode on and De-icer power](cards/tile-pond.webp)
+
+This tile is rendered from the browser harness with illustrative values, using the same warm background and WebP naming as the other card previews.

@@ -1,0 +1,20 @@
+:host { display: block; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.pond { height: 100%; padding: 22px; border-radius: 28px; color: var(--fg); display: flex; flex-direction: column; gap: 24px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
+.status { margin: 0; padding: 7px 10px; border-radius: 20px; background: var(--well); color: var(--muted); font-size: 12px; }
+.status.on { color: var(--fg); background: color-mix(in srgb, var(--active) 20%, var(--well)); }
+.temperature { margin: auto 0; }
+.reading { font-size: 56px; font-weight: 600; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.caption { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.control { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 20px; background: var(--well); }
+.labels { flex: 1; display: grid; gap: 4px; }
+.equipment { font-size: 16px; font-weight: 600; }
+.state { color: var(--muted); font-size: 13px; }
+.icon-button { border: 0; border-radius: 50%; width: 44px; height: 44px; display: grid; place-items: center; background: var(--well); color: var(--fg); cursor: pointer; }
+.icon-button.on { background: var(--active); color: var(--active-fg); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.error { margin: 0; color: var(--danger); font-size: 13px; }

@@ -1,3 +1,4 @@
+import type {PondConfig} from './pond';
 import type {Hass} from './types';
 import {energyFromPreferences,type EnergySettings} from './energy-sources';
 import {STELLANTIS,type CarKey,type TeslaConfig} from './tesla';
@@ -11,7 +12,7 @@ import {STELLANTIS,type CarKey,type TeslaConfig} from './tesla';
 export interface Room {id:string;name:string;icon:string;}
 export interface Light {entity:string;name:string;room:string;icon?:string;door?:string;}
 export interface Media {entity:string;name:string;room:string;}
-type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energy'|'camera'|'humidifier';
+type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energy'|'camera'|'humidifier'|'pond';
 /** Select exactly one Home Assistant car device; an unmatched selection never falls back to another car. */
 export interface CarSelection {device:string;}
 export interface Discovered {
@@ -20,6 +21,7 @@ export interface Discovered {
   network?:{ping?:string;speedtest?:string;dns?:string;devices?:{prefix:string;name?:string;icon?:string}[]};
   energy?:EnergySettings;
   humidifier?:{entity:string;name?:string};
+  pond?:PondConfig;
   camera?:{entity:string;prefix?:string;name?:string;events?:string[]};
   placement?:Partial<Record<Card,string>>;
 }
@@ -141,6 +143,12 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
   }
   const humidifier=ids.find(id=>id.startsWith('humidifier.')&&visible(id)&&hass.states[id]?.attributes.device_class!=='dehumidifier');
   if(humidifier){out.humidifier={entity:humidifier};place('humidifier',humidifier);}
+  if(ids.includes('switch.backyard_pond')&&visible('switch.backyard_pond')){
+    out.pond={entity:'switch.backyard_pond'};
+    const backyard=Object.values(areas).find((a:any)=>!exclude.has(a.area_id)&&(/^back_?yard$/i.test(a.area_id)||/^backyard$/i.test(a.name))) as {area_id:string}|undefined;
+    const room=backyard?.area_id||areaOf('switch.backyard_pond');
+    if(room)placement.pond=room;
+  }
   out.energy=energyFromPreferences(energyPrefs);
   if(Object.keys(placement).length)out.placement=placement;
 

@@ -66,6 +66,7 @@ Flatwhite is the opposite trade:
 - **Dishwasher** (Home Connect): progress ring, finish time, programs, options and salt / rinse aid refill warnings when the corresponding Home Connect event sensors are available.
 - **Car**: Tesla (Tesla Fleet): battery arc, range, lock, climate, sentry, frunk; while the car sleeps it shows the last known values instead of "unknown". Peugeot, Citroën, Opel, DS, Fiat (Stellantis Vehicles): battery, range, charging, lock / unlock, climate, start / stop charging and the 80 % limit, with the photo of your car.
 - **Robot vacuum** (Dreame / Mova): live map where you **tap rooms to clean just those**, plus suction, water and route.
+- **Pond**: outdoor temperature, winter-mode status and power labelled **De-icer** in winter or **Pump** otherwise. Appears on Overview and Backyard.
 - **Humidifier**: current and target humidity, power, and the modes supplied by your device. Automatically appears in its Home Assistant area.
 - **Camera**: a calm live view of any camera, streaming only while it's on screen. Tapo cameras (Tapo: Cameras Control) also get privacy mode, a round pad for pan / tilt, saved positions and People / Pets / Both / Off detection; a person or motion shows under "Happening now".
 - **3D printer** (Bambu Lab): live camera while printing, progress and layers, temperatures and AMS filament colours.
@@ -165,6 +166,7 @@ With no options at all, Flatwhite reads your Home Assistant setup:
 | Robot vacuum | Your vacuum. |
 | 3D printer | Bambu Lab (`sensor.…_print_status`). |
 | Dishwasher | Home Connect, when the appliance is a dishwasher. |
+| Pond | `switch.backyard_pond`, with `sensor.pond_outdoor_temperature` and `input_boolean.pond_winter_mode`; placed in Backyard. |
 | Humidifier | The first visible `humidifier.*` entity (excluding dehumidifiers), placed in its device’s area. |
 | Camera | Tapo: Cameras Control first (its floodlight and speaker stay out of Lights and Listening), otherwise any `camera.*`. |
 | Network | Ping and Speedtest.net, plus TechnitiumDNS and Tailscale devices when you have them. |
