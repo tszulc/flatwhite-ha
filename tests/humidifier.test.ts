@@ -95,3 +95,52 @@ test('unconfigured state rows are hidden and entity domains are validated', () =
   expect(() => card.setConfig({ entity: id, mist_output: 'switch.mist' })).toThrow('select entity');
   expect(() => card.setConfig({ entity: id, water_tank_empty: 'select.tank' })).toThrow('binary_sensor entity');
 });
+test('discovers only matching, enabled entities on the selected device', () => {
+  const { card, root, hass } = setup();
+  const output = 'select.bedroom_mist_output', temperature = 'select.renamed_temperature', tank = 'binary_sensor.bedroom_water_tank_empty';
+  hass.entities = {
+    [id]: { device_id: 'bedroom' },
+    [output]: { device_id: 'bedroom' },
+    [temperature]: { device_id: 'bedroom', translation_key: 'mist_temperature' },
+    [tank]: { device_id: 'bedroom' },
+    'select.other_mist_output': { device_id: 'living_room' },
+    'select.disabled_mist_output': { device_id: 'bedroom', disabled_by: 'user' },
+  };
+  for (const [entity_id, state] of [[output, 'Low'], [temperature, 'Warm'], [tank, 'on']]) hass.states[entity_id] = { entity_id, state, attributes: {} };
+  card.hass = hass;
+  expect(Array.from(root.querySelectorAll('dd'), node => node.textContent)).toEqual(['Low', 'Warm', 'Empty']);
+  hass.entities['select.duplicate_mist_output'] = { device_id: 'bedroom' }; card.hass = hass;
+  expect((root.querySelector('.details > div') as HTMLElement).hidden).toBe(true);
+  card.setConfig({ entity: id, mist_output: output, water_tank_empty: '' });
+  expect((root.querySelector('.details > div') as HTMLElement).hidden).toBe(false);
+  expect((root.querySelectorAll('.details > div')[2] as HTMLElement).hidden).toBe(true);
+  card.setConfig({ entity: 'humidifier.other' });
+  expect((root.querySelector('.details') as HTMLElement).hidden).toBe(true);
+});
+test('full registry discovers renamed NOMA iQ entities and refreshes when registry metadata changes', async () => {
+  const { card, root, hass } = setup();
+  const rows = [
+    { entity_id: id, device_id: 'bedroom' },
+    ...[['select.output', 'vapour_setting'], ['select.temperature', 'mist_setting'], ['binary_sensor.tank', 'water_runout']].map(([entity_id, key]) => ({ entity_id, device_id: 'bedroom', platform: 'nomaiq', unique_id: `nomaiq_${key}_SERIAL` })),
+  ];
+  for (const [entity_id, state] of [['select.output', 'High'], ['select.temperature', 'Cool'], ['binary_sensor.tank', 'off']]) hass.states[entity_id] = { entity_id, state, attributes: {} };
+  const requests: unknown[] = [];
+  hass.callWS = async message => { requests.push(message); return rows; };
+  card.hass = hass; await Promise.resolve();
+  expect(Array.from(root.querySelectorAll('dd'), node => node.textContent)).toEqual(['High', 'Cool', 'Not empty']);
+  card.hass = hass; await Promise.resolve();
+  expect(requests).toEqual([{ type: 'config/entity_registry/list' }]);
+  hass.entities = { [id]: { device_id: 'bedroom' } }; card.hass = hass; await Promise.resolve();
+  expect(requests).toHaveLength(2);
+});
+test('registry lookup failure preserves explicit mappings and frontend discovery', async () => {
+  const { card, root, hass } = setup();
+  const output = 'select.bedroom_mist_output';
+  hass.entities = { [id]: { device_id: 'bedroom' }, [output]: { device_id: 'bedroom' } };
+  hass.states[output] = { entity_id: output, state: 'Medium', attributes: {} };
+  hass.callWS = async () => { throw new Error('Registry unavailable'); };
+  card.hass = hass; await Promise.resolve();
+  expect(root.querySelector('dd')?.textContent).toBe('Medium');
+  card.setConfig({ entity: id, mist_output: output });
+  expect(root.querySelector('dd')?.textContent).toBe('Medium');
+});

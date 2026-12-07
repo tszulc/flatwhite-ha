@@ -223,9 +223,10 @@ vacuum: vacuum.my_robot
 humidifier:
   entity: humidifier.master_bedroom_master_bedroom_humidifier
   name: Master bedroom humidifier
-  mist_output: select.master_bedroom_master_bedroom_humidifier_mist_output
-  mist_temperature: select.master_bedroom_master_bedroom_humidifier_mist_temperature
-  water_tank_empty: binary_sensor.master_bedroom_master_bedroom_humidifier_water_tank_empty
+  # Optional overrides; matching entities on the same device are discovered automatically.
+  # mist_output: select.master_bedroom_master_bedroom_humidifier_mist_output
+  # mist_temperature: select.master_bedroom_master_bedroom_humidifier_mist_temperature
+  # water_tank_empty: binary_sensor.master_bedroom_master_bedroom_humidifier_water_tank_empty
 camera: { entity: camera.garden_hd_stream, prefix: garden }   # prefix: Tapo controls (switch.garden_privacy …); leave out for live view only
 printer: { prefix: p1s_01p00a000000000 }   # Bambu Lab entity prefix, e.g. sensor.p1s_…_print_status
 network:
@@ -271,7 +272,7 @@ photos: /local/flatwhite-home/photos
 ```
 
 
-The humidifier's optional `mist_output`, `mist_temperature`, and `water_tank_empty` entity IDs add read-only status rows. Missing or unavailable readings are shown explicitly; an empty tank is highlighted.
+The humidifier discovers read-only mist output, mist temperature, and water-tank status from entities on its own device. Discovery matches translation keys or entity ID suffixes (`mist_output`, `mist_temperature`, `water_tank_empty`), and NOMA iQ registry identifiers even after entity renames. Disabled entities and ambiguous matches are skipped. Optional `mist_output`, `mist_temperature`, and `water_tank_empty` entity IDs override discovery; an empty string hides that row. Without registry access, explicit mappings still work. Missing or unavailable readings are shown explicitly; an empty tank is highlighted.
 
 ### Choosing a car
 
