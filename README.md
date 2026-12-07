@@ -221,12 +221,12 @@ media:
 tesla: { prefix: my_model_3, name: Model 3 }     # entity prefix, e.g. sensor.my_model_3_battery_level
 vacuum: vacuum.my_robot
 humidifier:
-  entity: humidifier.master_bedroom_master_bedroom_humidifier
+  entity: humidifier.master_bedroom_humidifier
   name: Master bedroom humidifier
   # Optional overrides; matching entities on the same device are discovered automatically.
-  # mist_output: select.master_bedroom_master_bedroom_humidifier_mist_output
-  # mist_temperature: select.master_bedroom_master_bedroom_humidifier_mist_temperature
-  # water_tank_empty: binary_sensor.master_bedroom_master_bedroom_humidifier_water_tank_empty
+  # mist_output: select.master_bedroom_humidifier_mist_output
+  # mist_temperature: select.master_bedroom_humidifier_mist_temperature
+  # water_tank_empty: binary_sensor.master_bedroom_humidifier_water_tank_empty
 camera: { entity: camera.garden_hd_stream, prefix: garden }   # prefix: Tapo controls (switch.garden_privacy …); leave out for live view only
 printer: { prefix: p1s_01p00a000000000 }   # Bambu Lab entity prefix, e.g. sensor.p1s_…_print_status
 network:
