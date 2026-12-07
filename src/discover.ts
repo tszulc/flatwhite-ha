@@ -16,7 +16,7 @@ type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energ
 /** Select exactly one Home Assistant car device; an unmatched selection never falls back to another car. */
 export interface CarSelection {device:string;}
 export interface Discovered {
-  locks?:{entity:string;name:string}[];weather?:string;coffee?:{entity:string};rooms?:Room[];lights?:Light[];media?:Media[];tv?:string;
+  locks?:{entity:string;name:string;room?:string}[];water_bowl?:Light;weather?:string;coffee?:{entity:string};rooms?:Room[];lights?:Light[];media?:Media[];tv?:string;
   tesla?:TeslaConfig;vacuum?:string;printer?:{prefix:string;name?:string};dishwasher?:string;
   network?:{ping?:string;speedtest?:string;dns?:string;devices?:{prefix:string;name?:string;icon?:string}[]};
   energy?:EnergySettings;
@@ -89,8 +89,10 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
   for(const id of ids){if(!id.startsWith('light.')||!visible(id)||onCamera(id))continue;const e=hass.states[id];if(Array.isArray(e.attributes.entity_id)||e.attributes.is_hue_group)continue;const room=areaOf(id);if(!room)continue;const name=shortName(id,room);lights.push({entity:id,name,room,icon:reg[id]?.icon||e.attributes.icon||pick(LIGHT_ICONS,name,'mdi:lightbulb-outline')});}
   if(lights.length)out.lights=lights;
 
-  const locks=ids.filter(id=>id.startsWith('lock.')&&visible(id)&&!exclude.has(reg[id]?.area_id||device(id)?.area_id||'')).map(entity=>({entity,name:friendly(entity)}));
+  const locks=ids.filter(id=>id.startsWith('lock.')&&visible(id)&&!exclude.has(reg[id]?.area_id||device(id)?.area_id||'')).map(entity=>({entity,name:friendly(entity),room:areaOf(entity)}));
   if(locks.length)out.locks=locks;
+  const bowl=ids.find(id=>id.startsWith('switch.')&&/water[ _]bowl/i.test(id+' '+friendly(id))&&visible(id)&&areaOf(id));
+  if(bowl)out.water_bowl={entity:bowl,name:'Water bowl',room:areaOf(bowl)!,icon:'mdi:water'};
 
   // Speakers and TVs in an area.
   const media:Media[]=[];
@@ -153,7 +155,7 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
   if(Object.keys(placement).length)out.placement=placement;
 
   // Rooms: the areas that have something to show, in Home Assistant's own order (floor by floor when floors are set up).
-  const used=new Set<string>([...lights.map(l=>l.room),...media.map(m=>m.room),...Object.values(placement) as string[]]);
+  const used=new Set<string>([...lights.map(l=>l.room),...media.map(m=>m.room),...locks.flatMap(l=>l.room?[l.room]:[]),...(out.water_bowl?[out.water_bowl.room]:[]),...Object.values(placement) as string[]]);
   const level=(a:any)=>{const f=a.floor_id&&floors[a.floor_id];return f?Number(f.level??0):0;};
   const rooms=Object.values(areas).filter((a:any)=>used.has(a.area_id)).sort((a:any,b:any)=>level(a)-level(b)).map((a:any)=>({id:a.area_id as string,name:String(a.name),icon:a.icon||pick(ROOM_ICONS,String(a.name),'mdi:texture-box')}));
   if(rooms.length)out.rooms=rooms;

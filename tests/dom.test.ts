@@ -702,3 +702,54 @@ describe('Lights grouped by room', async () => {
     expect(root.querySelectorAll('.lights-section > .lights-grid .light-tile').length).toBe(4);
   });
 });
+
+describe('Room device sections', async () => {
+  const { FlatwhiteHomeCard } = await import('../src/home');
+  const { discover } = await import('../src/discover');
+  const makeHass = () => ({
+    states: Object.fromEntries([
+      ['light.dining', 'off'], ['switch.water_bowl_powerswitch', 'on'], ['lock.halo_select', 'locked'],
+    ].map(([entity_id, state]) => [entity_id, { entity_id, state, attributes: {} }])),
+    areas: { dining_room: { area_id: 'dining_room', name: 'Dining Room' }, back_entry: { area_id: 'back_entry', name: 'Back Entry' } },
+    entities: {
+      'light.dining': { area_id: 'dining_room' },
+      'switch.water_bowl_powerswitch': { device_id: 'bowl' },
+      'lock.halo_select': { device_id: 'lock' },
+    },
+    devices: { bowl: { area_id: 'dining_room' }, lock: { area_id: 'back_entry' } },
+    connection: { connected: true }, callService: async (..._args: unknown[]) => undefined,
+  });
+  test('discovers device areas and honours exclusions', () => {
+    const hass = makeHass();
+    expect(discover(hass).locks?.[0].room).toBe('back_entry');
+    expect(discover(hass).water_bowl?.room).toBe('dining_room');
+    expect(discover(hass, ['dining_room']).water_bowl).toBeUndefined();
+    expect(discover(hass, ['switch.water_bowl_powerswitch']).water_bowl).toBeUndefined();
+    hass.entities['switch.water_bowl_powerswitch'] = { device_id: 'bowl', hidden: true } as any;
+    expect(discover(hass).water_bowl).toBeUndefined();
+  });
+  test('room lights precede device sections; bowl toggles without changing the light count', async () => {
+    const hass = makeHass();
+    const calls: unknown[][] = [];
+    hass.callService = async (...args) => { calls.push(args); };
+    const card = mount<any>(FlatwhiteHomeCard);
+    card.setConfig({});document.body.append(card);card.hass = hass;
+    await settle();
+    const root = card.shadowRoot as ShadowRoot;
+    const open = (name: string) => [...root.querySelectorAll<HTMLButtonElement>('.nav-item')].find(n => n.textContent?.includes(name))!.click();
+    open('Dining Room');
+    expect(root.querySelector('.bento')?.firstElementChild?.classList.contains('lights-section')).toBe(true);
+    expect(root.querySelector('.water-bowl-section h2')?.textContent).toBe('Water bowl');
+    expect(root.querySelector('.section-heading > span')?.textContent).toBe('0 on');
+    root.querySelector<HTMLButtonElement>('.water-bowl-section .power-toggle')!.click();
+    await settle();
+    expect(calls).toContainEqual(['switch', 'turn_off', { entity_id: 'switch.water_bowl_powerswitch' }]);
+    open('Back Entry');
+    expect(root.querySelector('.room-section > .section-heading h2')?.textContent).toBe('Security');
+    expect(root.querySelector('.locks-card')?.textContent).toContain('Locked');
+    expect(root.querySelector('.water-bowl-section')).toBeNull();
+    open('Overview');
+    expect(root.querySelector('.room-section')).toBeNull();
+    expect(root.querySelector('.locks-card')).not.toBeNull();
+  });
+});

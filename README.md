@@ -342,3 +342,5 @@ MIT. Product names and trademarks belong to their owners. This project isn't aff
 ## Fork customizations
 
 See [dashboard customizations](docs/customizations.md) for Pi-hole/router telemetry, monitored-device electricity, thermostat controls, camera refinements, presence pills, and the [Test2 Home example](examples/test2-home.yaml).
+
+Room pages show lights first, with three light tiles per row on desktop. Climate, pond, security and media have their own sections. Cameras and locks share the security section. Locks follow their entity or device area; visible water bowl switches (named “Water Bowl” or containing `water_bowl` in their entity ID) appear in their assigned room with a power toggle. Explicit YAML can set `locks: [{entity: lock.halo_select, name: Back door, room: back_entry}]` and `water_bowl: {entity: switch.water_bowl_powerswitch, name: Water bowl, room: dining_room}`.

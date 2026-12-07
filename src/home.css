@@ -126,7 +126,7 @@ flatwhite-coffee-card, .media-card { min-height: 380px; }
 .bento > .lights-section { order: 6; }
 .bento > flatwhite-dishwasher-card { order: 7; } .bento > flatwhite-tesla-card { order: 8; } .bento > flatwhite-vacuum-card { order: 9; }
 .bento > flatwhite-camera-card { order: 10; }
-.bento > flatwhite-energy-card { order: 10; grid-column: 1 / -1; }
+.bento > flatwhite-energy-card { order: 10; grid-column: span 8; }
 .bento > .glances { order: 11; }
 /* The printer is a fourth appliance. With four, the appliance row is four across on a wide screen and
  * two-by-two otherwise (dishwasher + car, vacuum + printer), so no card is ever left alone on a row. */
@@ -145,7 +145,11 @@ flatwhite-coffee-card, .media-card { min-height: 380px; }
 }
 .bento.room-page > * { grid-column: span 6; }
 .bento.room-page > .lights-section, .bento.room-page > .glances, .bento.room-page > .empty-room, .bento.room-page > :only-child { grid-column: 1 / -1; }
-.bento.room-page > .lights-section { order: 9; }
+.bento.room-page > .lights-section { order: 0; }
+.bento.room-page > .room-section, .bento.room-page > .water-bowl-section { grid-column: 1 / -1; order: 1; }
+.room-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.room-section > .section-heading { grid-column: 1 / -1; margin-bottom: 0; }
+.bento.room-page > flatwhite-energy-card { grid-column: span 8; }
 
 /* ---------- Listening ---------- */
 .media-card { border-radius: 34px; padding: 24px; display: flex; flex-direction: column; min-width: 0; }
@@ -362,12 +366,13 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 
 /* ---------- Responsive (by available width, not device) ---------- */
 @container (max-width: 1060px) {
-  .bento > * { grid-column: span 6; }
+  .bento > *, .bento.room-page > flatwhite-energy-card { grid-column: span 6; }
   .bento > flatwhite-weather-card { grid-column: 1 / -1; }
   .clock { font-size: 52px; }
 }
 @container (max-width: 680px) {
-  .bento.bento > *, .bento.room-page > * { grid-column: 1 / -1; }
+  .bento.bento > *, .bento.room-page > *, .bento.room-page > flatwhite-energy-card { grid-column: 1 / -1; }
+  .room-section { grid-template-columns: minmax(0, 1fr); }
   /* The four-appliance pairing rule above is more specific than `.bento.bento > *`; one column here too. */
   .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card), .bento.room-page > flatwhite-printer-card { grid-column: 1 / -1; }
   h1 { font-size: 30px; }
@@ -528,3 +533,5 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .bento > flatwhite-humidifier-card { order: 10; }
 
 .bento > flatwhite-pond-card { order: 10; }
+
+@container (min-width: 1061px) { .room-page .lights-grid, .water-bowl-section .lights-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
