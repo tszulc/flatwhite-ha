@@ -128,8 +128,8 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     setText(this.name, this.config.name || a.friendly_name || 'Humidifier');
     const bindings = this.bindings();
     const tank = bindings.water_tank_empty ? this.data?.states[bindings.water_tank_empty]?.state : undefined;
-    const tankStatus = !connected(this.data) || !tank || tank === 'unavailable' ? 'Water tank unavailable' : tank === 'on' ? 'Water tank empty' : tank === 'off' ? 'Water tank not empty' : 'Water tank unknown';
-    setText(this.status, [!online ? 'Unavailable' : !on ? 'Off' : readable(a.action || 'on'), ...(bindings.water_tank_empty ? [tankStatus] : [])].join(' · '));
+    const tankStatus = !connected(this.data) ? '' : tank === 'on' ? 'Empty' : tank === 'off' ? 'Full' : '';
+    setText(this.status, [!online ? 'Unavailable' : !on ? 'Off' : readable(a.action || 'on'), tankStatus].filter(Boolean).join(' · '));
     this.status.classList.toggle('empty', connected(this.data) && tank === 'on');
     this.power.disabled = !online || this.busy;
     this.power.setAttribute('aria-label', on ? 'Turn off' : 'Turn on'); this.power.title = on ? 'Turn off' : 'Turn on';

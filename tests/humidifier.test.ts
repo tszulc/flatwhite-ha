@@ -79,17 +79,23 @@ test('optional mist and tank states update while the humidifier is off', () => {
   for (const [entity_id, state] of [[output, 'Low'], [temperature, 'Warm'], [tank, 'off']]) hass.states[entity_id] = { entity_id, state, attributes: { options: ['Low', 'Medium', 'High', 'Warm', 'Cool'] } };
   card.hass = hass;
   expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.value)).toEqual(['Low', 'Warm']);
+  expect(root.querySelector('.status')?.textContent).toBe('Off · Full');
   expect((root.querySelector('.reading') as HTMLElement).hidden).toBe(true);
   hass.states[output].state = 'High'; hass.states[tank].state = 'on'; card.hass = hass;
   expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.value)).toEqual(['High', 'Warm']);
-  expect(root.querySelector('.status.empty')?.textContent).toBe('Off · Water tank empty');
+  expect(root.querySelector('.status.empty')?.textContent).toBe('Off · Empty');
+  for (const state of ['unknown', 'unavailable']) {
+    hass.states[tank].state = state; card.hass = hass;
+    expect(root.querySelector('.status')?.textContent).toBe('Off');
+    expect(root.querySelector('.status.empty')).toBeNull();
+  }
   hass.states[output].state = 'unknown'; hass.states[temperature].state = 'unavailable'; delete hass.states[tank]; card.hass = hass;
   expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.selectedOptions[0]?.textContent)).toEqual(['Unknown', 'Unavailable']);
-  expect(root.querySelector('.status')?.textContent).toBe('Off · Water tank unavailable');
+  expect(root.querySelector('.status')?.textContent).toBe('Off');
   expect(root.querySelector('.empty')).toBeNull();
   hass.connection = { connected: false }; card.hass = hass;
   expect(Array.from(root.querySelectorAll<HTMLSelectElement>('.details select'), node => node.disabled)).toEqual([true, true]);
-  expect(root.querySelector('.status')?.textContent).toBe('Unavailable · Water tank unavailable');
+  expect(root.querySelector('.status')?.textContent).toBe('Unavailable');
 });
 test('unconfigured state rows are hidden and entity domains are validated', () => {
   const { card, root } = setup();
