@@ -6,6 +6,8 @@ export interface HumidifierConfig { entity: string; name?: string; mist_output?:
 interface RegistryItem { entity_id: string; device_id?: string | null; disabled_by?: string | null; translation_key?: string | null; platform?: string; unique_id?: string; }
 const NOMA_KEYS = { mist_output: 'vapour_setting', mist_temperature: 'mist_setting', water_tank_empty: 'water_runout' };
 
+const BINDING_KEYS = Object.keys(NOMA_KEYS) as (keyof typeof NOMA_KEYS)[];
+
 export class FlatwhiteHumidifierCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
   private config: HumidifierConfig = { entity: '' };
@@ -23,11 +25,10 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
   private targetField = el('label', 'field');
   private mode = el('select');
   private modeField = el('label', 'field');
-  private details = el('dl', 'details');
+  private details = el('div', 'details');
   private states = [
-    { key: 'mist_output', label: 'Mist output', row: el('div'), value: el('dd') },
-    { key: 'mist_temperature', label: 'Mist temperature', row: el('div'), value: el('dd') },
-    { key: 'water_tank_empty', label: 'Water tank', row: el('div'), value: el('dd') },
+    { key: 'mist_output', label: 'Mist output', row: el('label', 'field'), value: el('select') },
+    { key: 'mist_temperature', label: 'Mist temperature', row: el('label', 'field'), value: el('select') },
   ] as const;
   private error = el('p', 'error');
 
@@ -48,7 +49,15 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
       if (this.data?.states[this.config.entity]?.attributes.available_modes?.includes(this.mode.value)) void this.call('set_mode', { mode: this.mode.value });
     });
     this.error.setAttribute('role', 'alert'); this.error.hidden = true;
-    for (const field of this.states) { field.row.append(el('dt', '', field.label), field.value); this.details.append(field.row); }
+    for (const field of this.states) {
+      field.row.append(el('span', '', field.label), field.value); this.details.append(field.row);
+      field.value.addEventListener('change', () => {
+        const id = this.bindings()[field.key];
+        const entity = id ? this.data?.states[id] : undefined;
+        if (!field.value.disabled && entity?.attributes.options?.includes(field.value.value)) void this.call('select_option', { option: field.value.value }, id);
+        this.update();
+      });
+    }
     this.card.append(header, this.current, this.targetField, this.modeField, this.details, this.error);
     this.root.append(style, this.card);
   }
@@ -60,10 +69,10 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
   }
   setConfig(config: HumidifierConfig) {
     if (!config.entity?.startsWith('humidifier.')) throw new Error('Set a humidifier entity, e.g. humidifier.master_bedroom.');
-    for (const field of this.states) {
-      const domain = field.key === 'water_tank_empty' ? 'binary_sensor.' : 'select.';
-      const id = config[field.key];
-      if (id && !id.startsWith(domain)) throw new Error(`Set ${field.key} to a ${domain.slice(0, -1)} entity.`);
+    for (const key of BINDING_KEYS) {
+      const domain = key === 'water_tank_empty' ? 'binary_sensor.' : 'select.';
+      const id = config[key];
+      if (id && !id.startsWith(domain)) throw new Error(`Set ${key} to a ${domain.slice(0, -1)} entity.`);
     }
     this.config = { ...config }; this.update();
   }
@@ -88,23 +97,23 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     const registry: RegistryItem[] = this.registry || Object.entries(this.data?.entities || {}).map(([entity_id, entry]) => ({ ...entry, entity_id }));
     const device = registry.find(entry => entry.entity_id === this.config.entity)?.device_id;
     const bindings = { ...this.config };
-    for (const field of this.states) {
-      if (bindings[field.key] !== undefined || !device) continue;
-      const domain = field.key === 'water_tank_empty' ? 'binary_sensor.' : 'select.';
+    for (const key of BINDING_KEYS) {
+      if (bindings[key] !== undefined || !device) continue;
+      const domain = key === 'water_tank_empty' ? 'binary_sensor.' : 'select.';
       const matches = registry.filter(entry => entry.device_id === device && !entry.disabled_by && entry.entity_id.startsWith(domain) && (
-        entry.translation_key === field.key || entry.entity_id.endsWith('_' + field.key) ||
-        (entry.platform === 'nomaiq' && entry.unique_id?.startsWith(`nomaiq_${NOMA_KEYS[field.key]}_`))
+        entry.translation_key === key || entry.entity_id.endsWith('_' + key) ||
+        (entry.platform === 'nomaiq' && entry.unique_id?.startsWith(`nomaiq_${NOMA_KEYS[key]}_`))
       ));
-      if (matches.length === 1) bindings[field.key] = matches[0].entity_id;
+      if (matches.length === 1) bindings[key] = matches[0].entity_id;
     }
     return bindings;
   }
 
-  private async call(service: string, data: Record<string, unknown> = {}) {
+  private async call(service: string, data: Record<string, unknown> = {}, entityId = this.config.entity) {
     const entity = this.data?.states[this.config.entity];
     if (this.busy || !connected(this.data) || !entity || !['on', 'off'].includes(entity.state)) return;
     this.busy = true; this.error.hidden = true; this.update();
-    try { await this.data!.callService('humidifier', service, { entity_id: this.config.entity, ...data }); }
+    try { await this.data!.callService(entityId.split('.')[0], service, { entity_id: entityId, ...data }); }
     catch (err) {
       const message = `The humidifier didn't respond: ${(err as Error)?.message || 'try again'}`;
       setText(this.error, message); this.error.hidden = false; emitError(this, message);
@@ -117,23 +126,32 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     const online = connected(this.data) && !!entity && ['on', 'off'].includes(entity.state);
     const on = entity?.state === 'on';
     setText(this.name, this.config.name || a.friendly_name || 'Humidifier');
-    setText(this.status, !online ? 'Unavailable' : !on ? 'Off' : readable(a.action || 'on'));
+    const bindings = this.bindings();
+    const tank = bindings.water_tank_empty ? this.data?.states[bindings.water_tank_empty]?.state : undefined;
+    const tankStatus = !connected(this.data) || !tank || tank === 'unavailable' ? 'Water tank unavailable' : tank === 'on' ? 'Water tank empty' : tank === 'off' ? 'Water tank not empty' : 'Water tank unknown';
+    setText(this.status, [!online ? 'Unavailable' : !on ? 'Off' : readable(a.action || 'on'), ...(bindings.water_tank_empty ? [tankStatus] : [])].join(' · '));
+    this.status.classList.toggle('empty', connected(this.data) && tank === 'on');
     this.power.disabled = !online || this.busy;
     this.power.setAttribute('aria-label', on ? 'Turn off' : 'Turn on'); this.power.title = on ? 'Turn off' : 'Turn on';
     this.power.setAttribute('aria-pressed', String(on)); this.power.classList.toggle('on', on);
-    setText(this.current, online && typeof a.current_humidity === 'number' && Number.isFinite(a.current_humidity) ? `${a.current_humidity}%` : '—');
+    const sensor = this.data?.states['sensor.thermostat_humidity'];
+    const humidity = sensor ? (sensor.state.trim() ? Number(sensor.state) : NaN) : a.current_humidity;
+    const hasHumidity = typeof humidity === 'number' && Number.isFinite(humidity);
+    setText(this.current, connected(this.data) && hasHumidity ? `${humidity}%` : '—');
     this.current.setAttribute('aria-label', 'Current humidity');
-    this.current.hidden = typeof a.current_humidity !== 'number' || !Number.isFinite(a.current_humidity);
-    const bindings = this.bindings();
+    this.current.hidden = !sensor && !hasHumidity;
     for (const field of this.states) {
       const id = bindings[field.key];
-      const state = id ? this.data?.states[id]?.state : undefined;
+      const entity = id ? this.data?.states[id] : undefined;
+      const available = !!entity && !['unknown', 'unavailable'].includes(entity.state);
+      const options: string[] = Array.isArray(entity?.attributes.options) ? entity.attributes.options.filter((v: unknown) => typeof v === 'string') : [];
+      const values = available ? options : [''];
       field.row.hidden = !id;
-      let value = state === 'unknown' ? 'Unknown' : state ? readable(state) : 'Unavailable';
-      if (field.key === 'water_tank_empty') value = state === 'on' ? 'Empty' : state === 'off' ? 'Not empty' : 'Unknown';
-      if (!connected(this.data) || !state || state === 'unavailable') value = 'Unavailable';
-      setText(field.value, value);
-      field.row.classList.toggle('empty', field.key === 'water_tank_empty' && connected(this.data) && state === 'on');
+      setChildren(field.value, JSON.stringify([values, available, entity?.state === 'unknown']), () => values.map(value => {
+        const option = el('option', '', available ? readable(value) : entity?.state === 'unknown' ? 'Unknown' : 'Unavailable'); option.value = value; return option;
+      }));
+      field.value.value = available ? entity.state : '';
+      field.value.disabled = !online || this.busy || !available || !options.length;
     }
     this.details.hidden = !this.states.some(field => bindings[field.key]);
     const target = typeof a.humidity === 'number' && Number.isFinite(a.humidity);
