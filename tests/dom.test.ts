@@ -149,7 +149,7 @@ describe('Electricity card: an identical update changes no DOM node', async () =
   test('with a bar selected', async () => {
     const { card, hass, root } = await setup();
     click(root, '.hour:nth-child(10)');
-    expect(root.querySelector('.readout')?.textContent).toContain('09:00');
+    expect(root.querySelector('.readout-value')?.textContent).toContain('09:00');
     expect(domChanges(root, () => { card.hass = again(hass); })).toBe(0);
   });
   test('the graph updates in place: paging keeps the same bar elements', async () => {

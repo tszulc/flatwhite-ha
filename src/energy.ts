@@ -313,7 +313,15 @@ export class FlatwhiteEnergyCard extends HTMLElement {
       setAttr(b, 'aria-pressed', String(on));
       if (on) text = b.getAttribute('aria-label') || '';
     }
-    setText(n.readout, text || (bars === n.rangeBars ? 'Tap a day for details; tap again to see its hours' : 'Tap an hour for details'));
+    const hint = bars === n.rangeBars ? 'Tap a day for details; tap again to see its hours' : 'Tap an hour for details';
+    const labels = [hint, ...Array.from(bars.children, b => b.getAttribute('aria-label') || '')];
+    // Overlapping invisible readouts reserve the tallest wrapped detail at any card width.
+    setChildren(n.readout, JSON.stringify(labels), () => [el('span', 'readout-value'), ...labels.map(label => {
+      const size = el('span', 'readout-size', label);
+      size.setAttribute('aria-hidden', 'true');
+      return size;
+    })]);
+    setText(n.readout.firstElementChild!, text || hint);
     n.readout.classList.toggle('hint', !text);
   }
 

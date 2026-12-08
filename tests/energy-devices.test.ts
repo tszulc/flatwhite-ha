@@ -84,7 +84,7 @@ test('device breakdown follows the selected period and keeps missing readings di
   expect(segments[2].hidden).toBe(true);
   expect(card.nodes.hourBars.firstElementChild.getAttribute('aria-label')).toContain('Television: 150 Wh');
   card.selected=+today;card.render();
-  expect(card.nodes.readout.textContent.split('\n').slice(1)).toEqual(['Television: 150 Wh','sensor.pond: 50 Wh']);
+  expect(card.nodes.readout.querySelector('.readout-value').textContent.split('\n').slice(1)).toEqual(['Television: 150 Wh','sensor.pond: 50 Wh']);
   expect(card.deviceReadout({'sensor.tv':0},String,'Wh')).toBe('');
   expect(card.deviceReadout({'sensor.tv':0,'sensor.pond':.05},(v:number)=>String(v*1000),'Wh')).toBe('\nsensor.pond: 50 Wh');
   expect(totals()).not.toContain('Home consumption');
@@ -98,7 +98,7 @@ test('device breakdown follows the selected period and keeps missing readings di
     const bar=card.nodes.rangeBars.lastElementChild;
     expect(bar.getAttribute('aria-label')).not.toContain('sensor.missing');
     card.selected=+today;card.render();
-    expect(card.nodes.readout.textContent.split('\n').slice(1)).toEqual(['Television: 150 Wh','sensor.pond: 50 Wh']);
+    expect(card.nodes.readout.querySelector('.readout-value').textContent.split('\n').slice(1)).toEqual(['Television: 150 Wh','sensor.pond: 50 Wh']);
     expect(Number(bar.querySelector('.stack').children[1].style.flexGrow)).toBeCloseTo(.25);
   }
   card.disconnectedCallback();

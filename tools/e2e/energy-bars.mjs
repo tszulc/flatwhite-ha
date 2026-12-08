@@ -26,12 +26,17 @@ try {
           const day = new Date(today); day.setDate(day.getDate() - 6 + i); day.setHours(hour);
           return { start: +day, change: total / 3 };
         }));
-        card.hass = { states: {}, locale: { language: 'en-IE' }, callService: async () => {}, callWS: async request => ({
+        card.hass = { states: { 'sensor.devices': { attributes: { friendly_name: 'Living Room Entertainment Centre Television Total Energy' } } }, locale: { language: 'en-IE' }, callService: async () => {}, callWS: async request => ({
           'sensor.devices': hourly.filter(p => p.start >= Date.parse(request.start_time) && p.start < Date.parse(request.end_time)),
           'sensor.pond': hourly.filter(p => p.start >= Date.parse(request.start_time) && p.start < Date.parse(request.end_time)).map(p => ({...p, change: p.change / 2})),
         }) };
       }, bands);
       const card = page.locator('flatwhite-energy-card');
+      const geometry = () => card.evaluate(card => {
+        const root = card.shadowRoot, chart = root.querySelector(root.querySelector('.energy').dataset.view === 'day' ? '.hour-bars' : '.plot');
+        const rect = chart.getBoundingClientRect();
+        return [card.getBoundingClientRect().height, rect.top, rect.height];
+      });
       for (const view of ['Week', 'Month']) {
         await card.getByRole('button', { name: view, exact: true }).click();
         await page.waitForFunction(() => {
@@ -65,11 +70,22 @@ try {
           failures.push(...issues.map(issue => `${width}px ${view} bands=${bands}: ${issue}`));
         };
         await check(false);
+        const before = await geometry();
         await card.locator('.range-day:not(.peak-day):not(.empty-slot)').first().click();
         await check(true);
+        assert.deepEqual(await geometry(), before, `${width}px ${view}: selecting a bar must not move or resize the chart`);
         if (!bands) await card.screenshot({ path: `${output}/${width}-${view.toLowerCase()}.png`, animations: 'disabled' });
         await card.locator('.readout').click();
+        assert.deepEqual(await geometry(), before, `${width}px ${view}: clearing selection must not resize the chart`);
       }
+      await card.getByRole('button', { name: 'Day', exact: true }).click();
+      const before = await geometry();
+      for (const hour of [6, 0]) {
+        await card.locator('.hour').nth(hour).click();
+        assert.deepEqual(await geometry(), before, `${width}px Day: changing detail length must not resize the chart`);
+      }
+      await card.locator('.readout').click();
+      assert.deepEqual(await geometry(), before, `${width}px Day: clearing selection must not resize the chart`);
     }
     await Promise.all([
       page.waitForURL(`${server.url}/energy/electricity`),
