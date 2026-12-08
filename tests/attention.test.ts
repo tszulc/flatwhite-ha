@@ -29,3 +29,18 @@ test('excludes hidden, disabled and excluded-area sources including inferred tan
   const hass={...makeHass(),entities:{'binary_sensor.leak':{area_id:'kitchen'},'lock.front':{hidden:true},'humidifier.home':{device_id:'humidifier'},'binary_sensor.tank':{device_id:'humidifier',translation_key:'water_tank_empty'}},areas:{kitchen:{name:'Kitchen'}}};
   expect(attentionItems(hass,{exclude:['kitchen'],humidifier:{entity:'humidifier.home'}}).map(i=>i.entity)).toEqual(['binary_sensor.tank']);
 });
+
+test('maintenance uses percentage batteries, deduplicates a device and reuses refill events',()=>{
+  const hass={...makeHass(),states:Object.fromEntries([
+    {...ent('sensor.lock_battery','12','battery'),attributes:{device_class:'battery',unit_of_measurement:'%',friendly_name:'Front lock'}},
+    ent('binary_sensor.lock_battery_low','on','battery'),
+    {...ent('sensor.voltage','2.9','battery'),attributes:{device_class:'battery',unit_of_measurement:'V'}},
+    {...ent('sensor.bad_battery','unavailable','battery'),attributes:{device_class:'battery',unit_of_measurement:'%'}},
+    ent('sensor.dish_salt_lack','present'),ent('sensor.dish_rinse_aid_nearly_empty','confirmed'),
+  ].map(e=>[e.entity_id,e])),entities:{'sensor.lock_battery':{device_id:'lock'},'binary_sensor.lock_battery_low':{device_id:'lock'}}};
+  const items=attentionItems(hass,{dishwasher:'sensor.dish_operation_state'});
+  expect(items.map(i=>i.title)).toEqual(['Low battery · 12%','Salt needs refilling','Rinse aid needs refilling']);
+  hass.states['sensor.lock_battery'].state='80';hass.states['binary_sensor.lock_battery_low'].state='off';
+  hass.states['sensor.dish_salt_lack'].state='unavailable';hass.states['sensor.dish_rinse_aid_nearly_empty'].state='off';
+  expect(attentionItems(hass,{dishwasher:'sensor.dish_operation_state'})).toEqual([]);
+});

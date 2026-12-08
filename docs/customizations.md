@@ -155,3 +155,5 @@ attention:
 ```
 
 These dashboard indicators do not replace dedicated smoke/CO alarms or leak protection.
+
+Maintenance pills share this row after urgent hazards: percentage battery sensors at **20% or below**, active binary low-battery sensors and configured dishwasher salt/rinse-aid refill events. A device with both numeric and binary battery sensors gets one low-battery pill. Voltage readings are not interpreted as percentages, normal sleeping/offline devices are not maintenance alarms, and resolved warnings disappear. Names and Home Assistant area names identify the device; tap for native details. Existing car low-battery activity is promoted into the attention group without duplicating its battery sensor.

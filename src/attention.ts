@@ -1,10 +1,11 @@
 import {connected,type Hass} from './types';
 import {humidifierBindings,type HumidifierConfig} from './humidifier';
+import {REFILL_WARNINGS} from './dishwasher';
 
 export interface AttentionSource {entity:string;name?:string;active_states?:string[];}
 export interface AttentionConfig {entities?:AttentionSource[];}
 export interface AttentionItem {key:string;entity:string;title:string;detail:string;tone:string;icon:string;}
-interface Devices {attention?:AttentionConfig;exclude?:string[];vacuum?:string;printer?:{prefix:string};humidifier?:HumidifierConfig;}
+interface Devices {attention?:AttentionConfig;exclude?:string[];vacuum?:string;printer?:{prefix:string};humidifier?:HumidifierConfig;dishwasher?:string;}
 const HAZARDS:Record<string,[string,string]>={smoke:['Smoke detected','mdi:smoke-detector-alert'],carbon_monoxide:['Carbon monoxide detected','mdi:molecule-co'],gas:['Gas detected','mdi:gas-cylinder'],moisture:['Water leak detected','mdi:water-alert'],safety:['Safety alert','mdi:alert'],problem:['Needs attention','mdi:alert-circle'],tamper:['Tamper detected','mdi:shield-alert']};
 
 export function validateAttention(config?:AttentionConfig){
@@ -35,6 +36,16 @@ export function attentionItems(hass:Hass|undefined,config:Devices):AttentionItem
     if(printer&&['failed','error'].includes(states[printer]?.state))add(printer,'Print needs attention','mdi:printer-3d-nozzle');
     if(config.humidifier){const tank=humidifierBindings(config.humidifier,hass).water_tank_empty;if(tank&&states[tank]?.state==='on')add(tank,'Water tank empty','mdi:water-alert','amber',config.humidifier.name||'Humidifier');}
     for(const id of Object.keys(states))if(id.startsWith('lock.')&&states[id].state==='jammed')add(id,'Lock jammed','mdi:lock-alert','red');
+    const batteries=Object.keys(states).filter(id=>['sensor','binary_sensor'].includes(id.split('.')[0])&&states[id].attributes.device_class==='battery').sort((a,b)=>Number(a.startsWith('binary_sensor.'))-Number(b.startsWith('binary_sensor.')));
+    const batteryDevices=new Set<string>();
+    for(const id of batteries){
+      const e=states[id],value=Number(e.state),binary=id.startsWith('binary_sensor.');
+      const low=binary?e.state==='on':e.attributes.unit_of_measurement==='%'&&e.state.trim()!==''&&Number.isFinite(value)&&value>=0&&value<=20;
+      const device=registry[id]?.device_id||id;
+      if(low&&allowed(id)&&!batteryDevices.has(device)){add(id,binary?'Low battery':`Low battery · ${value}%`,'mdi:battery-alert-variant-outline');batteryDevices.add(device);}
+    }
+    const prefix=config.dishwasher?.match(/^sensor\.(.+)_operation_state$/)?.[1];
+    if(prefix)for(const warning of REFILL_WARNINGS){const id=warning.suffixes.map(suffix=>`sensor.${prefix}_${suffix}`).find(id=>['present','confirmed'].includes(states[id]?.state));if(id)add(id,`${warning.label} needs refilling`,'mdi:dishwasher','amber','Dishwasher');}
   }
   return items.sort((a,b)=>Number(b.tone==='red')-Number(a.tone==='red'));
 }
