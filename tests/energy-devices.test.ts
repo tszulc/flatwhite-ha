@@ -5,7 +5,7 @@ afterAll(() => GlobalRegistrator.unregister());
 afterEach(() => document.body.replaceChildren());
 const { FlatwhiteEnergyCard } = await import('../src/energy');
 const { energyFromPreferences } = await import('../src/energy-sources');
-const { anchorDay } = await import('../src/energy-range');
+const { anchorDay, windowFor } = await import('../src/energy-range');
 customElements.define('fw-energy-devices-test', FlatwhiteEnergyCard);
 test('device-only preferences use unique top-level meters and preserve grid precedence', () => {
   const device_consumption = [{stat_consumption:'sensor.tv'}, {stat_consumption:'sensor.pond'}, {stat_consumption:'sensor.tv'}, {stat_consumption:'sensor.child',included_in_stat:'sensor.pond'}];
@@ -42,5 +42,62 @@ test('device-only totals are labelled and do not show a whole-home flow diagram 
   card.hass={states:{},callService:async()=>{},callWS:async()=>({})};
   expect(card.nodes.coverage.textContent).toContain('not whole-home consumption');
   expect(card.nodes.gridLabel.textContent).toBe('Monitored devices');
-  expect(card.nodes.flowHost.hidden).toBe(true);expect(card.nodes.compare.hidden).toBe(true);
+  expect(card.nodes.flowHost.hidden).toBe(false);
+  expect(card.nodes.flowHost.querySelector('.flow-map').hidden).toBe(true);
+  expect(card.nodes.flowHost.querySelector('.flow-heading').hidden).toBe(true);
+  expect(card.nodes.compare.hidden).toBe(true);
+  card.disconnectedCallback();
+});
+
+test('device breakdown follows the selected period and keeps missing readings distinct from zero', async () => {
+  const card=document.createElement('fw-energy-devices-test') as any;
+  card.setConfig({statistic:'sensor.tv',statistics:['sensor.tv','sensor.pond','sensor.missing'],bands:false});
+  const today=new Date();today.setHours(0,0,0,0);
+  card.hourly=[{start:+today,change:0.2}];card.daily=[{start:+today,change:0.2}];card.fetchedAt=Date.now();
+  const requests: any[]=[];
+  card.hass={states:{'sensor.tv':{attributes:{friendly_name:'Television'}}},locale:{language:'en-IE'},callService:async()=>{},callWS:async(msg:any)=>{
+    requests.push(msg);
+    return {'sensor.tv':[{start:+today,change:0.2}],'sensor.pond':[{start:+today,change:0}]};
+  }};
+  const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve();};
+  await settle();
+  const totals=()=>card.nodes.flowHost.querySelector('.flow-totals').textContent;
+  expect(totals()).toBe('Television200 Whsensor.pond0 Whsensor.missingNo reading');
+  expect(totals()).not.toContain('Home consumption');
+  for(const view of ['week','month'] as const){
+    card.view=view;card.render();await settle();
+    const period=windowFor(view,+today,0);
+    const request=requests.find(r=>Date.parse(r.start_time)===period.from && r.statistic_ids.includes('sensor.missing'));
+    expect(request).toBeDefined();
+    expect(Date.parse(request.end_time)).toBeLessThanOrEqual(period.to);
+    expect(totals()).toContain('Television200 Wh');
+  }
+  card.disconnectedCallback();
+});
+
+test('energy units follow the highest bar, including the 5 kWh boundary and range changes', async () => {
+  const card=document.createElement('fw-energy-devices-test') as any;
+  card.setConfig({statistic:'sensor.tv',statistics:['sensor.tv'],bands:false});
+  const today=new Date();today.setHours(0,0,0,0);
+  card.hourly=[{start:+today,change:0.6}];card.daily=[{start:+today,change:0.6}];card.fetchedAt=Date.now();
+  let peak=5;
+  card.hass={states:{},callService:async()=>{},callWS:async()=>({'sensor.tv':[{start:+today,change:peak}]})};
+  expect(card.nodes.unit.textContent).toBe('Wh');
+  expect(card.nodes.kwh.textContent).toBe('600');
+  expect(card.nodes.hourBars.firstElementChild.getAttribute('aria-label')).toContain('600 Wh');
+  for(const view of ['week','month'] as const){
+    card.view=view;
+    const range=card.shownRange(+today);
+    for(const value of [5,5.001,0]){
+      peak=value;
+      await card.windows.load(range.from,range.to,true);
+      card.render();
+      const unit=value<=5?'Wh':'kWh';
+      expect(card.nodes.unit.textContent).toBe(unit);
+      expect(card.nodes.kwh.textContent).toBe(value<=5?(value*1000).toLocaleString(card.locale()):'5.0');
+      expect(card.nodes.rangeBars.lastElementChild.getAttribute('aria-label')).toContain(unit);
+      expect(card.nodes.avg.getAttribute('title')).toContain(unit);
+    }
+  }
+  card.disconnectedCallback();
 });

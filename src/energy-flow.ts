@@ -7,6 +7,8 @@ export class EnergyFlow {
   private nodes: Record<string, HTMLElement> = {};
   private paths: Record<string, SVGPathElement> = {};
   private config: FlowInput = {};
+  private devicesOnly = false;
+  private wattHours = false;
   private hass?: Hass;
   private from = 0;
   private to = 0;
@@ -22,6 +24,7 @@ export class EnergyFlow {
     const head = el('div', 'flow-heading'); head.append(el('h3', '', 'Power now'));
     this.nodes.status = el('span', 'flow-status'); head.append(this.nodes.status);
     const map = el('div', 'flow-map');
+    this.nodes.heading = head; this.nodes.map = map;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 360 300'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
     for (const [key, d] of [['solar', 'M180 66 C180 78 180 85 180 96'], ['grid', 'M96 150 C112 150 113 150 126 150'], ['battery', 'M264 150 C248 150 247 150 234 150'], ['charger', 'M180 204 C180 215 180 222 180 234']]) {
@@ -42,9 +45,16 @@ export class EnergyFlow {
     this.element.append(head, map, this.nodes.period, this.nodes.totals, this.nodes.note, this.nodes.retry);
   }
   destroy() { this.generation++; this.cache.clear(); this.observer?.disconnect();this.observer=undefined;document.removeEventListener('visibilitychange',this.visibility);this.listening=false; }
-  update(hass: Hass, config: FlowInput, from: number, to: number) {
+  setUnit(wattHours: boolean) {
+    if (this.wattHours === wattHours) return;
+    this.wattHours = wattHours;
+    this.renderTotals();
+  }
+  update(hass: Hass, config: FlowInput, from: number, to: number, devicesOnly = false) {
     if(!this.listening){document.addEventListener('visibilitychange',this.visibility);this.listening=true;if(typeof IntersectionObserver!=='undefined'){this.observer=new IntersectionObserver(entries=>{this.visible=entries.some(e=>e.isIntersecting);this.visibility();});this.observer.observe(this.element);}else{this.visible=true;this.visibility();}}
     this.hass = hass; this.config = config; this.from = from; this.to = to;
+    this.devicesOnly = devicesOnly;
+    this.nodes.heading.hidden = this.nodes.map.hidden = devicesOnly;
     const sig = JSON.stringify(config.sources);
     if (sig !== this.signature) { this.signature = sig; this.generation++; this.cache.clear(); }
     const live = liveEnergy(hass, config), s = config.sources, f = config.flow;
@@ -86,21 +96,23 @@ export class EnergyFlow {
     }
     const result = entry.series ? energyTotals(sources, entry.series, this.from, this.to) : undefined;
     const rows: [string, string][] = [];
-    const energy = (value: number | undefined) => value === undefined ? 'No reading' : `${value.toLocaleString(hass.locale?.language, { maximumFractionDigits: 1 })} kWh`;
+    const energy = (value: number | undefined) => value === undefined ? 'No reading' : `${(value * (this.wattHours ? 1000 : 1)).toLocaleString(hass.locale?.language, { maximumFractionDigits: this.wattHours ? 0 : 1 })} ${this.wattHours ? 'Wh' : 'kWh'}`;
     if (result) {
-      rows.push(['Home consumption', energy(result.home)], ['Grid imported', energy(result.grid)]);
-      if (sources.solar.length) rows.push(['Solar generated', energy(result.solar)]);
-      if (sources.export.length) rows.push(['Grid exported', energy(result.export)]);
-      if (sources.discharge.length) rows.push(['Battery discharged', energy(result.discharge)]);
-      if (sources.charge.length) rows.push(['Battery charged', energy(result.charge)]);
-      rows.push(['Self-sufficiency (estimated)', result.sufficiency === undefined ? 'Not available' : `${Math.round(result.sufficiency)}%`]);
-      rows.push(...result.devices.map(d => [d.name, energy(d.value)] as [string, string]));
+      if (!this.devicesOnly) {
+        rows.push(['Home consumption', energy(result.home)], ['Grid imported', energy(result.grid)]);
+        if (sources.solar.length) rows.push(['Solar generated', energy(result.solar)]);
+        if (sources.export.length) rows.push(['Grid exported', energy(result.export)]);
+        if (sources.discharge.length) rows.push(['Battery discharged', energy(result.discharge)]);
+        if (sources.charge.length) rows.push(['Battery charged', energy(result.charge)]);
+        rows.push(['Self-sufficiency (estimated)', result.sufficiency === undefined ? 'Not available' : `${Math.round(result.sufficiency)}%`]);
+      }
+      rows.push(...result.devices.map(d => [d.name === d.statistic ? hass.states[d.statistic]?.attributes.friendly_name || d.name : d.name, energy(d.value)] as [string, string]));
     }
     // Keep the definition rows and values stable while unrelated HA states churn.
     const names = rows.map(r => r[0]).join('\u0000');
     if (n.totals.dataset.rows !== names) { n.totals.dataset.rows = names; n.totals.replaceChildren(...rows.flatMap(([label]) => [el('dt', '', label), el('dd')])); }
     rows.forEach(([, value], i) => setText(n.totals.children[i * 2 + 1], value));
-    setText(n.note, entry.error ? `Couldn’t read the source totals: ${entry.error}` : entry.pending ? 'Reading energy sources…' : result && !result.aligned ? 'Waiting for matching source readings before calculating home consumption.' : sources.devices.length ? 'Device readings are part of home consumption, not added to it.' : 'Self-sufficiency estimates the share supplied without direct grid import.');
+    setText(n.note, entry.error ? `Couldn’t read the source totals: ${entry.error}` : entry.pending ? 'Reading energy sources…' : this.devicesOnly ? 'Consumption per monitored device for the selected period.' : result && !result.aligned ? 'Waiting for matching source readings before calculating home consumption.' : sources.devices.length ? 'Device readings are part of home consumption, not added to it.' : 'Self-sufficiency estimates the share supplied without direct grid import.');
     n.retry.hidden = !entry.error;
   }
   private async fetch(sources: EnergySources, key: string, from: number, to: number, generation: number) {

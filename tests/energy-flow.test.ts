@@ -95,7 +95,7 @@ describe('Electricity source DOM', () => {
     expect(root.querySelector('.flow-home .flow-value')?.textContent).toBe('500 W');
     expect(root.querySelector('.flow-battery .flow-direction')?.textContent).toBe('Charging · 64%');
     expect(root.querySelector('.flow-line.battery')?.getAttribute('data-direction')).toBe('reverse');
-    expect(root.querySelector('.flow-totals')?.textContent).toContain('Home consumption6 kWh');
+    expect(root.querySelector('.flow-totals')?.textContent).toContain('Home consumption6,000 Wh');
     const count = requests.length, node = root.querySelector('.flow-map');
     card.hass = { ...hass, states: { ...hass.states } }; await settle();
     expect(requests.length).toBe(count); expect(root.querySelector('.flow-map')).toBe(node);
