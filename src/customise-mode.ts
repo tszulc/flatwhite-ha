@@ -141,7 +141,7 @@ export function customiseChrome(page: HTMLElement, main: HTMLElement, view: Cust
  * controls go in the dock (the dock itself isn't inert, only its room buttons); Task 6's card controls must be
  * siblings of a card, not inside it (an inert card makes all its descendants inert).
  */
-export const DEVICE_CONTENT = 'main > .page-header, main > .activities, main > .service-error, .bento > *, .dock > .nav-item';
+export const DEVICE_CONTENT = 'main > .page-header, main > .activities, main > .service-error, .bento > *, .dock-scroll > .nav-item';
 function freezeDevices(page: HTMLElement) {
   for (const node of page.querySelectorAll<HTMLElement>(DEVICE_CONTENT)) node.inert = true;
 }
@@ -322,7 +322,7 @@ const roomSelector = (id: string) => `.room-edit[data-id="${CSS.escape(id)}"]`;
  * Replaces the dock's room buttons, which are inert while customising.
  */
 function editRoomBar(page: HTMLElement, view: CustomiseView) {
-  const dock = page.querySelector<HTMLElement>('.dock');
+  const dock = page.querySelector<HTMLElement>('.dock-scroll');
   if (!dock) return;
   dock.setAttribute(CHROME_ATTR, '');
   dock.classList.add('editing');

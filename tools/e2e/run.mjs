@@ -53,6 +53,17 @@ async function functional(name, options) {
   await page.goto(`${server.url}/?extra=1&device=car2&churn=20${bundleQuery}`);
   await page.waitForFunction(() => window.harness?.ready);
   const home = page.locator('flatwhite-home-card');
+  // Force overflow even on desktop: the rim belongs to the stationary glass shell.
+  const dock = home.locator('.dock');
+  await dock.evaluate(e => { e.style.maxWidth = '280px'; });
+  const rimRight = () => dock.evaluate(e => e.getBoundingClientRect().right - e.scrollLeft - parseFloat(getComputedStyle(e, '::before').right));
+  const rimBefore = await rimRight();
+  const roomScroll = home.locator('.dock-scroll');
+  await roomScroll.evaluate(e => { e.scrollLeft = e.scrollWidth; });
+  assert.ok(await roomScroll.evaluate(e => e.scrollLeft > 0), 'Room bar overflows');
+  assert.equal(await rimRight(), rimBefore, 'Room bar rim stays fixed during horizontal scrolling');
+  await roomScroll.evaluate(e => { e.scrollLeft = 0; });
+  await dock.evaluate(e => e.style.removeProperty('max-width'));
   const fleet = home.locator('flatwhite-tesla-card').first();
   const car = home.locator('flatwhite-tesla-card[role="tabpanel"]:visible');
   const camera = home.locator('flatwhite-camera-card');
