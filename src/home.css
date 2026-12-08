@@ -393,6 +393,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
   .customise-title { flex: 1; }
   .customise-status { order: 1; flex-basis: 100%; }
   .lights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .room-section > .locks-card { width: calc((100% - 12px) / 2); }
   .dock { bottom: 16px; }
 }
 
