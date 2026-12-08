@@ -358,6 +358,21 @@ describe('Home card: an identical update changes no DOM node', async () => {
     (root.querySelector('[aria-label="Open Kitchen"]') as HTMLElement).click();
     expect(root.querySelector('.presence-pill')).toBeNull();
   });
+  test('unavailable lights never read as all off or quiet', async () => {
+    const {card,hass,root}=await setup();
+    const live=makeHass('unavailable');live.states['media_player.living'].state='off';card.hass=live;
+    expect(root.querySelector('.summary')!.textContent).toContain('1 light unavailable');
+    expect(root.querySelector('.rooms-summary')!.textContent).toBe('Devices unavailable');
+    expect(root.querySelector('.room-detail')!.textContent).toBe('1 light unavailable');
+    expect(root.querySelector<HTMLButtonElement>('.room-toggle')!.disabled).toBe(true);
+    expect(domChanges(root,()=>{card.hass=again(live);})).toBe(0);
+    card.hass={...hass,connection:{connected:false}};
+    expect(root.querySelector('.room-detail')!.textContent).toBe('Unavailable');
+    expect(root.querySelector('.rooms-summary')!.textContent).toBe('Unavailable');
+    card.hass=hass;
+    expect(root.querySelector('.room-detail')!.textContent).toBe('1 light on');
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);

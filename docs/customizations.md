@@ -112,3 +112,7 @@ The standalone card is `custom:flatwhite-pond-card` with the same options. Norma
 ![Pond card with winter mode on and De-icer power](cards/tile-pond.webp)
 
 This tile is rendered from the browser harness with illustrative values, using the same warm background and WebP naming as the other card previews.
+
+## Unavailable room readings
+
+The home header and Rooms list distinguish unavailable or missing lights from lights known to be off. Rooms with no available lights disable their group toggle. A disconnected Home Assistant connection shows Unavailable rather than All quiet; individual light controls retain their existing availability checks.
