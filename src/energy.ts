@@ -1,7 +1,7 @@
 import { el, icon, moreInfo, setAttr, setChildren, setStyleProp, setText, type Hass } from './types';
 import { addDays, anchorDay, bandOf, comparePct, monthToDate, startOfDay, summarize, VIEW_DAYS, windowFor, WindowCache, type Band, type Point, type View } from './energy-range';
 import {EnergyFlow} from './energy-flow';
-import {powerLabel,watts as powerWatts,type EnergyFlowConfig,type EnergySources} from './energy-sources';
+import {energyFromPreferences,powerLabel,watts as powerWatts,type EnergyFlowConfig,type EnergySources} from './energy-sources';
 import css from './energy.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 
@@ -448,13 +448,13 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     if (!n.card) return;
     this.heldHeight = n.card.offsetHeight;
     const anchor = anchorDay(this.hourly, this.daily, !!this.config.statistics?.length);
-    const sources = this.config.sources;
-    const enhanced = !this.config.statistics?.length && (!!this.config.flow || !!(sources && (sources.solar.length || sources.discharge.length || sources.charge.length || sources.export.length || sources.devices.length)));
+    const sources = this.config.sources ?? (this.config.statistics?.length ? energyFromPreferences({ device_consumption: [...new Set(this.config.statistics)].map(stat_consumption => ({ stat_consumption })) })?.sources : undefined);
+    const enhanced = !!this.config.flow || !!(sources && (sources.solar.length || sources.discharge.length || sources.charge.length || sources.export.length || sources.devices.length));
     n.flowHost.hidden = !enhanced;
     if (enhanced && this.data) {
       if (!this.flowView) { this.flowView = new EnergyFlow(); n.flowHost.append(this.flowView.element); }
       const period = windowFor(this.view, anchor?.day ?? startOfDay(Date.now()), this.offset);
-      this.flowView.update(this.data, this.config, period.from, period.to);
+      this.flowView.update(this.data, { ...this.config, sources }, period.from, period.to, !!this.config.statistics?.length);
     }
     const card = n.card;
     card.toggleAttribute('data-empty', !anchor);
