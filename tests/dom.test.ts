@@ -414,6 +414,20 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(root.querySelector('.contacts-card')!.textContent).toContain('Closed');expect(calls).toEqual([]);
   });
 
+  test('Needs attention pills follow presence and locks and precede routine activity', async () => {
+    const {card,hass,root}=await setup();
+    card.setConfig({...config,people:['person.sam'],locks:[{entity:'lock.front',name:'Front door'}]});
+    const live={...hass,states:{...hass.states,'person.sam':ent('person.sam','home'),'lock.front':ent('lock.front','unlocked'),'binary_sensor.leak':ent('binary_sensor.leak','on',{device_class:'moisture',friendly_name:'Kitchen leak'})}};card.hass=live;
+    const row=root.querySelector('.activities')!;
+    expect(row.children[0].classList.contains('presence-pill')).toBe(true);
+    expect([...row.children].slice(1,4).map(n=>(n as HTMLElement).dataset.key)).toEqual(['locks','attention-binary_sensor.leak','lights']);
+    expect(row.children[2].textContent).toContain('Water leak detected');
+    let shown='';card.addEventListener('hass-more-info',(e:any)=>{shown=e.detail.entityId;});
+    row.querySelector<HTMLButtonElement>('[data-key="attention-binary_sensor.leak"] .activity-main')!.click();expect(shown).toBe('binary_sensor.leak');
+    expect(domChanges(root,()=>{card.hass=again(live);})).toBe(0);
+    live.states['binary_sensor.leak'].state='off';card.hass=again(live);expect(root.querySelector('[data-key="attention-binary_sensor.leak"]')).toBeNull();
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);

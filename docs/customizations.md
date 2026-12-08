@@ -140,3 +140,20 @@ contacts:
   - {entity: binary_sensor.back_door, name: Back door, room: kitchen}
   - {entity: cover.garage, name: Garage door, room: garage}
 ```
+
+## Needs attention
+
+Needs attention pills appear **after presence and unlocked-lock pills, before routine activity**. Active smoke, carbon monoxide, gas, leak, safety, problem and tamper sensors are discovered automatically, alongside jammed locks, vacuum/print faults and the configured humidifier's empty tank. Each pill opens native details. Cleared conditions disappear; unknown/unavailable values never imply an active hazard, and alerts are suppressed while Home Assistant is disconnected. The existing connection banner remains visible.
+
+Hidden/disabled entities and `exclude` entities/areas are respected. Override discovery with explicit conditions, or use `attention: {entities: []}` to disable attention pills:
+
+```yaml
+attention:
+  entities:
+    - {entity: binary_sensor.kitchen_leak, name: Kitchen leak}
+    - {entity: sensor.appliance_status, name: Appliance, active_states: [error, needs_service]}
+```
+
+These dashboard indicators do not replace dedicated smoke/CO alarms or leak protection.
+
+Maintenance pills share this row after urgent hazards: percentage battery sensors at **20% or below**, active binary low-battery sensors and configured dishwasher salt/rinse-aid refill events. A device with both numeric and binary battery sensors gets one low-battery pill. Voltage readings are not interpreted as percentages, normal sleeping/offline devices are not maintenance alarms, and resolved warnings disappear. Names and Home Assistant area names identify the device; tap for native details. Existing car low-battery activity is promoted into the attention group without duplicating its battery sensor.

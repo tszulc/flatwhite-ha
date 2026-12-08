@@ -7,6 +7,8 @@ import { photo as photoUrl, bindPhoto } from './photos';
  * Dishwasher card for Home Connect (Bosch / Siemens / Neff) dishwashers:
  * live progress ring, finish time, door, programs, options, start and stop.
  */
+export const REFILL_WARNINGS=[{suffixes:['salt_nearly_empty','salt_lack','program_blocked_salt_lack'],label:'Salt'},{suffixes:['rinse_aid_nearly_empty','rinse_aid_lack'],label:'Rinse aid'}] as const;
+
 export interface DishwasherConfig {
   type?: string;
   /** Entity prefix: "dishwasher" for sensor.dishwasher_operation_state etc. */
@@ -213,10 +215,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     n.detail.hidden = !detail;
 
     // Home Connect reports refill warnings as enum event sensors (present / confirmed / off).
-    for (const [node, suffixes, label] of [
-      [n.salt, ['salt_nearly_empty', 'salt_lack', 'program_blocked_salt_lack'], 'Salt'],
-      [n.rinseAid, ['rinse_aid_nearly_empty', 'rinse_aid_lack'], 'Rinse aid'],
-    ] as const) {
+    for (const [node, {suffixes,label}] of [[n.salt,REFILL_WARNINGS[0]],[n.rinseAid,REFILL_WARNINGS[1]]] as const) {
       // Only an active warning is shown. Home Connect marks every entity unavailable whenever the
       // dishwasher drops off Wi-Fi, which many do when switched off, so "unavailable" isn't news.
       const active = suffixes.some(suffix => ['present', 'confirmed'].includes(this.e('sensor', suffix)?.state ?? ''));
