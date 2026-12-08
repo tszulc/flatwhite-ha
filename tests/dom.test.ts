@@ -400,6 +400,19 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(root.querySelector('.room-detail')!.textContent).toContain('Climate unavailable');
   });
 
+  test('independent contacts show duration and native details, with read-only room rows', async () => {
+    const {card,hass,root}=await setup();const calls:unknown[]=[];
+    card.setConfig({...config,contacts:[{entity:'binary_sensor.back',name:'Back door',room:'kitchen'}]});
+    const live={...hass,states:{...hass.states,'binary_sensor.back':{...ent('binary_sensor.back','on'),last_changed:new Date(Date.now()-14*60000).toISOString()}},callService:async(...args:unknown[])=>{calls.push(args);}};card.hass=live;
+    const pill=root.querySelector<HTMLButtonElement>('[data-key="contact-binary_sensor.back"] .activity-main')!;
+    expect(pill.textContent).toContain('Back door open');expect(pill.textContent).toContain('14 min');
+    let shown='';card.addEventListener('hass-more-info',(e:any)=>{shown=e.detail.entityId;});pill.click();expect(shown).toBe('binary_sensor.back');
+    root.querySelector<HTMLButtonElement>('[aria-label="Open Kitchen"]')!.click();
+    expect(root.querySelector('.contacts-card')!.textContent).toContain('Open · 14 min');
+    live.states['binary_sensor.back'].state='off';card.hass=again(live);
+    expect(root.querySelector('.contacts-card')!.textContent).toContain('Closed');expect(calls).toEqual([]);
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);

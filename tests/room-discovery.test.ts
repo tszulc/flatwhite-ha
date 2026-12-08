@@ -25,4 +25,15 @@ describe('room sensor and thermostat discovery',()=>{
     expect(discover(hass as any,['climate.home']).thermostat).toBeUndefined();
     delete (hass.states as any)['climate.home'];expect(discover({...hass} as any).rooms?.[0].id).toBe('kitchen');
   });
+  test('contacts discover independently of lights and create their own rooms',()=>{
+    const hass=makeHass();hass.states={
+      'binary_sensor.back':{entity_id:'binary_sensor.back',state:'on',attributes:{device_class:'door',friendly_name:'Back door'}},
+      'cover.garage':{entity_id:'cover.garage',state:'closed',attributes:{device_class:'garage'}},
+      'binary_sensor.motion':{entity_id:'binary_sensor.motion',state:'on',attributes:{device_class:'motion'}},
+    } as any;
+    hass.entities={'binary_sensor.back':{area_id:'kitchen'}} as any;
+    expect(discover(hass as any).contacts?.map(c=>c.entity)).toEqual(['binary_sensor.back','cover.garage']);
+    expect(discover(hass as any).rooms?.[0].id).toBe('kitchen');
+    expect(discover(hass as any,['kitchen']).contacts?.map(c=>c.entity)).toEqual(['cover.garage']);
+  });
 });

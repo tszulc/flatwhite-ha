@@ -128,3 +128,15 @@ room_sensors:
   - {entity: sensor.kitchen_temperature, room: kitchen}
   - {entity: sensor.kitchen_humidity, room: kitchen}
 ```
+
+## Independent doors, windows and garage doors
+
+Visible door/window/opening/garage-door contact sensors and door/garage/gate covers discover independently of lights. Open contacts appear in Happening now with their open duration when a valid timestamp is available; cover motion has no duration because its timestamp describes motion rather than the full open period. Tap a pill for native details. Room summaries include open/unavailable contacts, and room Security sections list their read-only status. No open/close commands are sent.
+
+Explicit configuration overrides discovery (`contacts: []` hides contacts). `exclude` accepts contact entities and areas:
+
+```yaml
+contacts:
+  - {entity: binary_sensor.back_door, name: Back door, room: kitchen}
+  - {entity: cover.garage, name: Garage door, room: garage}
+```
