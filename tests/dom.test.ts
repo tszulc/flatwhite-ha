@@ -365,6 +365,35 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(root.querySelector('.weather-temperature')?.textContent).toBe('9°C');
     expect(domChanges(root, () => { card.hass = again(hass); })).toBe(0);
   });
+  test('room locks use light tiles and keep live states and details actions', async () => {
+    const { card, hass, root } = await setup();
+    const live = { ...hass, states: { ...hass.states,
+      'lock.front': ent('lock.front', 'locked'), 'lock.back': ent('lock.back', 'unlocked'),
+      'lock.other': ent('lock.other', 'locked') } };
+    card.setConfig({ ...config, locks: [
+      { entity: 'lock.front', name: 'Front door', room: 'kitchen' },
+      { entity: 'lock.back', name: 'Back door', room: 'kitchen' },
+      { entity: 'lock.other', name: 'Other door', room: 'living' },
+    ] });
+    card.hass = live;
+    root.querySelectorAll<HTMLButtonElement>('.nav-item')[1].click();
+    await settle();
+    const tiles = root.querySelectorAll<HTMLElement>('.locks-card .light-tile');
+    expect(tiles.length).toBe(2);
+    expect([...tiles].map(t => t.querySelector('.device-name')!.textContent)).toEqual(['Front door', 'Back door']);
+    expect(tiles[0].querySelector('.tile-top .device-state')!.textContent).toBe('Locked');
+    let id = '';
+    card.addEventListener('hass-more-info', (e: any) => { id = e.detail.entityId; });
+    tiles[0].querySelector<HTMLButtonElement>('.power-toggle')!.click();
+    expect(id).toBe('lock.front');
+    tiles[1].querySelector<HTMLButtonElement>('.device-name')!.click();
+    expect(id).toBe('lock.back');
+    live.states['lock.front'].state = 'unlocked'; card.hass = again(live);
+    expect(tiles[0].querySelector('.device-state')!.textContent).toBe('Unlocked');
+    expect(tiles[0].querySelector('ha-icon')!.getAttribute('icon')).toBe('mdi:lock-open-variant-outline');
+    live.states['lock.front'].state = 'unavailable'; card.hass = again(live);
+    expect(tiles[0].querySelector('.device-state')!.textContent).toBe('Unavailable');
+  });
   test('a room page', async () => {
     const { card, hass, root } = await setup();
     (root.querySelector('.room-open') as HTMLElement).click();
