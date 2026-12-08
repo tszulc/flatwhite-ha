@@ -174,7 +174,7 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   .step { width: 32px; height: 32px; }
 }
 
-.coverage { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.coverage { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 
 .device-legend { grid-column: 1 / -1; margin-top: 0; }
 .device-legend .band { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; }
