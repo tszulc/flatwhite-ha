@@ -76,6 +76,7 @@ Flatwhite is the opposite trade:
 - **Day**: your meter's latest day against your usual, the cost, and that day hour by hour coloured by night, day and peak rates, plus the month so far against last month.
 - **Week and Month** (the last 7 or 30 days): one bar per day stacked by rate, your **peak day** marked with its total, a dashed daily average, the period total against the period before, and the night / day / peak split in kWh and %.
 - **Tap any bar** to read it (works on phones); tap a day again to open it hour by hour.
+- With individual device meters and no grid meter, bars stack each monitored device's usage instead of rate bands. Matching colors in the legend and bar details identify each device; totals cover available monitored readings only.
 - Works with meters that report a day late (ESB Networks in Ireland: see [Irish smart meters](#irish-smart-meters-esb-networks)) and adds a live kW reading when you have a power sensor.
 
 **Network**

@@ -175,3 +175,10 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 }
 
 .coverage { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+
+.device-legend { grid-column: 1 / -1; margin-top: 0; }
+.device-legend .band { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; }
+.device-legend .swatch { flex: none; }
+.bar:has(.device) { display: flex; flex-direction: column-reverse; overflow: hidden; }
+.bar:has(.device):not(.missing) { background: transparent; }
+.energy:is([data-empty], [data-none]) > .device-legend { display: none; }

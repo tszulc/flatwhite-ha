@@ -42,9 +42,8 @@ test('device-only totals are labelled and do not show a whole-home flow diagram 
   card.hass={states:{},callService:async()=>{},callWS:async()=>({})};
   expect(card.nodes.coverage.textContent).toContain('not whole-home consumption');
   expect(card.nodes.gridLabel.textContent).toBe('Monitored devices');
-  expect(card.nodes.flowHost.hidden).toBe(false);
-  expect(card.nodes.flowHost.querySelector('.flow-map').hidden).toBe(true);
-  expect(card.nodes.flowHost.querySelector('.flow-heading').hidden).toBe(true);
+  expect(card.nodes.flowHost.hidden).toBe(true);
+  expect(card.nodes.flowHost.children.length).toBe(0);
   expect(card.nodes.compare.hidden).toBe(true);
   card.disconnectedCallback();
 });
@@ -53,24 +52,32 @@ test('device breakdown follows the selected period and keeps missing readings di
   const card=document.createElement('fw-energy-devices-test') as any;
   card.setConfig({statistic:'sensor.tv',statistics:['sensor.tv','sensor.pond','sensor.missing'],bands:false});
   const today=new Date();today.setHours(0,0,0,0);
-  card.hourly=[{start:+today,change:0.2}];card.daily=[{start:+today,change:0.2}];card.fetchedAt=Date.now();
+  card.hourly=[{start:+today,change:0.2,devices:{'sensor.tv':0.15,'sensor.pond':0.05}}];card.daily=[{start:+today,change:0.2}];card.fetchedAt=Date.now();
   const requests: any[]=[];
   card.hass={states:{'sensor.tv':{attributes:{friendly_name:'Television'}}},locale:{language:'en-IE'},callService:async()=>{},callWS:async(msg:any)=>{
     requests.push(msg);
-    return {'sensor.tv':[{start:+today,change:0.2}],'sensor.pond':[{start:+today,change:0}]};
+    return {'sensor.tv':[{start:+today,change:0.15}],'sensor.pond':[{start:+today,change:0.05},{start:+today+3600000,change:0}]};
   }};
   const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve();};
   await settle();
-  const totals=()=>card.nodes.flowHost.querySelector('.flow-totals').textContent;
-  expect(totals()).toBe('Television200 Whsensor.pond0 Whsensor.missingNo reading');
+  const totals=()=>card.nodes.deviceLegend.textContent;
+  expect(totals()).toBe('Television150 Whsensor.pond50 Whsensor.missingNo reading');
+  const segments=card.nodes.hourBars.firstElementChild.querySelectorAll('.seg');
+  expect(Number(segments[0].style.flexGrow)).toBeCloseTo(.75);
+  expect(Number(segments[1].style.flexGrow)).toBeCloseTo(.25);
+  expect(segments[2].hidden).toBe(true);
+  expect(card.nodes.hourBars.firstElementChild.getAttribute('aria-label')).toContain('Television: 150 Wh');
   expect(totals()).not.toContain('Home consumption');
   for(const view of ['week','month'] as const){
     card.view=view;card.render();await settle();
     const period=windowFor(view,+today,0);
-    const request=requests.find(r=>Date.parse(r.start_time)===period.from && r.statistic_ids.includes('sensor.missing'));
+    const request=requests.find(r=>Date.parse(r.start_time)===card.shownRange(+today).from && r.statistic_ids.includes('sensor.missing'));
     expect(request).toBeDefined();
     expect(Date.parse(request.end_time)).toBeLessThanOrEqual(period.to);
-    expect(totals()).toContain('Television200 Wh');
+    expect(totals()).toContain('Television150 Wh');
+    const bar=card.nodes.rangeBars.lastElementChild;
+    expect(bar.getAttribute('aria-label')).toContain('sensor.missing: no reading');
+    expect(Number(bar.querySelector('.stack').children[1].style.flexGrow)).toBeCloseTo(.25);
   }
   card.disconnectedCallback();
 });
