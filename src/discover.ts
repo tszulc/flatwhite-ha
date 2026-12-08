@@ -160,7 +160,9 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
   if(humidifier){out.humidifier={entity:humidifier};place('humidifier',humidifier);}
   const thermostat=ids.find(id=>id.startsWith('climate.')&&visible(id)&&!reg[id]?.disabled_by&&!exclude.has(reg[id]?.area_id||device(id)?.area_id||''));
   if(thermostat){out.thermostat={entity:thermostat};place('thermostat',thermostat);}
-  const roomSensors=ids.filter(id=>id.startsWith('sensor.')&&visible(id)&&!reg[id]?.disabled_by&&['temperature','humidity'].includes(hass.states[id]?.attributes.device_class)&&!!areaOf(id)&&!shown.has(reg[id]?.device_id)).map(entity=>({entity,room:areaOf(entity)!}));
+  // Appliance temperatures (boilers, batteries, bulbs) are not ambient room readings.
+  const controlledDevices=new Set(Object.keys(hass.states).filter(id=>['climate','water_heater','switch','light','media_player','vacuum','fan','humidifier','cover','lock'].includes(id.split('.')[0])).map(id=>reg[id]?.device_id).filter(Boolean));
+  const roomSensors=ids.filter(id=>id.startsWith('sensor.')&&visible(id)&&!reg[id]?.disabled_by&&['temperature','humidity'].includes(hass.states[id]?.attributes.device_class)&&!!areaOf(id)&&!shown.has(reg[id]?.device_id)&&!controlledDevices.has(reg[id]?.device_id)).map(entity=>({entity,room:areaOf(entity)!}));
   if(roomSensors.length)out.room_sensors=roomSensors;
   if(ids.includes('switch.backyard_pond')&&visible('switch.backyard_pond')){
     out.pond={entity:'switch.backyard_pond'};

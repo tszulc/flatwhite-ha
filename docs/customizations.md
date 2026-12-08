@@ -119,7 +119,7 @@ The home header and Rooms list distinguish unavailable or missing lights from li
 
 ## Room climate summaries
 
-Visible temperature and humidity sensors with Home Assistant areas appear in room summaries, with one reading per kind. The first available sensor is used; missing readings remain unavailable. An existing thermostat supplies current temperature/humidity when no room sensor supplies that kind. Heating/cooling activity, humidifier activity and unlocked or unavailable locks also appear in room summaries. Climate entities now discover automatically, with the first visible thermostat and its area used unless YAML overrides it.
+Visible temperature and humidity sensors with Home Assistant areas appear in room summaries, with one reading per kind. Discovery conservatively skips sensors on devices with appliance controls so a boiler or battery temperature is not presented as room temperature; explicit mappings can include any intended room sensor. The first available sensor is used; missing readings remain unavailable. An available thermostat supplies current temperature/humidity when no room sensor supplies that kind. Heating/cooling activity, humidifier activity and unlocked or unavailable locks also appear in room summaries. Climate entities now discover automatically, with the first visible thermostat and its area used unless YAML overrides it.
 
 Use `exclude` to omit unwanted sensors, or supply an explicit list (`room_sensors: []` disables sensor discovery):
 
