@@ -7,6 +7,22 @@ const { FlatwhiteEnergyCard } = await import('../src/energy');
 const { energyFromPreferences } = await import('../src/energy-sources');
 const { anchorDay, windowFor } = await import('../src/energy-range');
 customElements.define('fw-energy-devices-test', FlatwhiteEnergyCard);
+
+test('device labels use device names and omit meter suffixes without changing amounts', () => {
+  const card=document.createElement('fw-energy-devices-test') as any;
+  card.setConfig({statistic:'sensor.lights',statistics:['sensor.lights']});
+  card.data={states:{'sensor.lights':{attributes:{friendly_name:'Xmas Tree Extra Lights Electric Consumption [Wh]'}}}};
+  expect(card.deviceName('sensor.lights')).toBe('Xmas Tree Extra Lights');
+  expect(card.deviceReadout({'sensor.lights':.048},(v:number)=>String(v*1000),'Wh')).toBe(' · Xmas Tree Extra Lights: 48 Wh');
+  card.data.states['sensor.lights'].attributes.friendly_name='65" Neo QLED Total Energy';
+  expect(card.deviceName('sensor.lights')).toBe('65" Neo QLED');
+  card.data.states['sensor.lights'].attributes.friendly_name='Pond Electric Consumption [kWh]';
+  expect(card.deviceName('sensor.lights')).toBe('Pond');
+  card.data.entities={'sensor.lights':{device_id:'lights'}};
+  card.data.devices={lights:{name:'Original device',name_by_user:'Xmas Tree Extra Lights'}};
+  expect(card.deviceName('sensor.lights')).toBe('Xmas Tree Extra Lights');
+  card.disconnectedCallback();
+});
 test('device-only preferences use unique top-level meters and preserve grid precedence', () => {
   const device_consumption = [{stat_consumption:'sensor.tv'}, {stat_consumption:'sensor.pond'}, {stat_consumption:'sensor.tv'}, {stat_consumption:'sensor.child',included_in_stat:'sensor.pond'}];
   const devices=energyFromPreferences({device_consumption})!;

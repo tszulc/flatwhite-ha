@@ -434,8 +434,12 @@ export class FlatwhiteEnergyCard extends HTMLElement {
 
   private deviceIds() { return [...new Set(this.config.statistics ?? [])]; }
   private deviceName(id: string) {
+    const deviceId = this.data?.entities?.[id]?.device_id;
+    const device = deviceId ? this.data?.devices?.[deviceId] : undefined;
+    if (device?.name_by_user || device?.name) return device.name_by_user || device.name;
     const name = this.config.sources?.devices.find(d => d.statistic === id)?.name;
-    return name && name !== id ? name : this.data?.states[id]?.attributes.friendly_name || id;
+    const label = name && name !== id ? name : this.data?.states[id]?.attributes.friendly_name || id;
+    return label.replace(/\s*\[k?Wh\]$/i, '').replace(/\s+(?:electric consumption|energy consumption|total energy|energy)$/i, '').trim() || label;
   }
   private deviceColor(index: number) { return `hsl(${[215, 42, 8, 165, 280, 330][index % 6]} 65% 60%)`; }
   private deviceValues(points: Point[]) {
