@@ -65,6 +65,23 @@ test('independent toggles use explicit on/off commands and update in place', asy
   expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
   card.setAttribute('appearance', 'dark'); expect(root.querySelector('article')?.classList.contains('dark')).toBe(true);
 });
+test('lists modes with live icons, active rows and an active count', () => {
+  const { card, root, hass } = setup();
+  const rows = root.querySelectorAll('.control');
+  expect(rows.length).toBe(entities.length);
+  expect(root.querySelector('.summary')?.textContent).toBe('1 active');
+  expect(rows[0].classList.contains('on')).toBe(true);
+  expect(rows[1].classList.contains('on')).toBe(false);
+  expect(rows[0].querySelector('.mode-icon ha-icon')?.getAttribute('icon')).toBe('mdi:home-outline');
+  hass.states[entities[1].entity].attributes.icon = 'mdi:airplane';
+  hass.states[entities[1].entity].state = 'on'; card.hass = hass;
+  expect(root.querySelector('.summary')?.textContent).toBe('2 active');
+  expect(rows[1].classList.contains('on')).toBe(true);
+  expect(rows[1].querySelector('.mode-icon ha-icon')?.getAttribute('icon')).toBe('mdi:airplane');
+  hass.connection = { connected: false }; card.hass = hass;
+  expect(root.querySelector('.summary')?.textContent).toBe('0 active');
+  expect(rows[1].classList.contains('on')).toBe(false);
+});
 test('unknown, missing and disconnected modes cannot send commands', () => {
   const { card, root, hass, calls } = setup();
   for (const state of ['unknown', 'unavailable', '']) {
