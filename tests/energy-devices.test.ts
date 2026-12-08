@@ -62,7 +62,7 @@ test('device breakdown follows the selected period and keeps missing readings di
   const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve();};
   await settle();
   const totals=()=>card.nodes.flowHost.querySelector('.flow-totals').textContent;
-  expect(totals()).toBe('Television0.2 kWhsensor.pond0 kWhsensor.missingNo reading');
+  expect(totals()).toBe('Television200 Whsensor.pond0 Whsensor.missingNo reading');
   expect(totals()).not.toContain('Home consumption');
   for(const view of ['week','month'] as const){
     card.view=view;card.render();await settle();
@@ -70,7 +70,34 @@ test('device breakdown follows the selected period and keeps missing readings di
     const request=requests.find(r=>Date.parse(r.start_time)===period.from && r.statistic_ids.includes('sensor.missing'));
     expect(request).toBeDefined();
     expect(Date.parse(request.end_time)).toBeLessThanOrEqual(period.to);
-    expect(totals()).toContain('Television0.2 kWh');
+    expect(totals()).toContain('Television200 Wh');
+  }
+  card.disconnectedCallback();
+});
+
+test('energy units follow the highest bar, including the 5 kWh boundary and range changes', async () => {
+  const card=document.createElement('fw-energy-devices-test') as any;
+  card.setConfig({statistic:'sensor.tv',statistics:['sensor.tv'],bands:false});
+  const today=new Date();today.setHours(0,0,0,0);
+  card.hourly=[{start:+today,change:0.6}];card.daily=[{start:+today,change:0.6}];card.fetchedAt=Date.now();
+  let peak=5;
+  card.hass={states:{},callService:async()=>{},callWS:async()=>({'sensor.tv':[{start:+today,change:peak}]})};
+  expect(card.nodes.unit.textContent).toBe('Wh');
+  expect(card.nodes.kwh.textContent).toBe('600');
+  expect(card.nodes.hourBars.firstElementChild.getAttribute('aria-label')).toContain('600 Wh');
+  for(const view of ['week','month'] as const){
+    card.view=view;
+    const range=card.shownRange(+today);
+    for(const value of [5,5.001,0]){
+      peak=value;
+      await card.windows.load(range.from,range.to,true);
+      card.render();
+      const unit=value<=5?'Wh':'kWh';
+      expect(card.nodes.unit.textContent).toBe(unit);
+      expect(card.nodes.kwh.textContent).toBe(value<=5?(value*1000).toLocaleString(card.locale()):'5.0');
+      expect(card.nodes.rangeBars.lastElementChild.getAttribute('aria-label')).toContain(unit);
+      expect(card.nodes.avg.getAttribute('title')).toContain(unit);
+    }
   }
   card.disconnectedCallback();
 });

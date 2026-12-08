@@ -8,6 +8,7 @@ export class EnergyFlow {
   private paths: Record<string, SVGPathElement> = {};
   private config: FlowInput = {};
   private devicesOnly = false;
+  private wattHours = false;
   private hass?: Hass;
   private from = 0;
   private to = 0;
@@ -44,6 +45,11 @@ export class EnergyFlow {
     this.element.append(head, map, this.nodes.period, this.nodes.totals, this.nodes.note, this.nodes.retry);
   }
   destroy() { this.generation++; this.cache.clear(); this.observer?.disconnect();this.observer=undefined;document.removeEventListener('visibilitychange',this.visibility);this.listening=false; }
+  setUnit(wattHours: boolean) {
+    if (this.wattHours === wattHours) return;
+    this.wattHours = wattHours;
+    this.renderTotals();
+  }
   update(hass: Hass, config: FlowInput, from: number, to: number, devicesOnly = false) {
     if(!this.listening){document.addEventListener('visibilitychange',this.visibility);this.listening=true;if(typeof IntersectionObserver!=='undefined'){this.observer=new IntersectionObserver(entries=>{this.visible=entries.some(e=>e.isIntersecting);this.visibility();});this.observer.observe(this.element);}else{this.visible=true;this.visibility();}}
     this.hass = hass; this.config = config; this.from = from; this.to = to;
@@ -90,7 +96,7 @@ export class EnergyFlow {
     }
     const result = entry.series ? energyTotals(sources, entry.series, this.from, this.to) : undefined;
     const rows: [string, string][] = [];
-    const energy = (value: number | undefined) => value === undefined ? 'No reading' : `${value.toLocaleString(hass.locale?.language, { maximumFractionDigits: 1 })} kWh`;
+    const energy = (value: number | undefined) => value === undefined ? 'No reading' : `${(value * (this.wattHours ? 1000 : 1)).toLocaleString(hass.locale?.language, { maximumFractionDigits: this.wattHours ? 0 : 1 })} ${this.wattHours ? 'Wh' : 'kWh'}`;
     if (result) {
       if (!this.devicesOnly) {
         rows.push(['Home consumption', energy(result.home)], ['Grid imported', energy(result.grid)]);
