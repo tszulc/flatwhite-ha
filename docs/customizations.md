@@ -112,3 +112,31 @@ The standalone card is `custom:flatwhite-pond-card` with the same options. Norma
 ![Pond card with winter mode on and De-icer power](cards/tile-pond.webp)
 
 This tile is rendered from the browser harness with illustrative values, using the same warm background and WebP naming as the other card previews.
+
+## Unavailable room readings
+
+The home header and Rooms list distinguish unavailable or missing lights from lights known to be off. Rooms with no available lights disable their group toggle. A disconnected Home Assistant connection shows Unavailable rather than All quiet; individual light controls retain their existing availability checks.
+
+## Room climate summaries
+
+Visible temperature and humidity sensors with Home Assistant areas appear in room summaries, with one reading per kind. Discovery conservatively skips sensors on devices with appliance controls so a boiler or battery temperature is not presented as room temperature; explicit mappings can include any intended room sensor. The first available sensor is used; missing readings remain unavailable. An available thermostat supplies current temperature/humidity when no room sensor supplies that kind. Heating/cooling activity, humidifier activity and unlocked or unavailable locks also appear in room summaries. Climate entities now discover automatically, with the first visible thermostat and its area used unless YAML overrides it.
+
+Use `exclude` to omit unwanted sensors, or supply an explicit list (`room_sensors: []` disables sensor discovery):
+
+```yaml
+room_sensors:
+  - {entity: sensor.kitchen_temperature, room: kitchen}
+  - {entity: sensor.kitchen_humidity, room: kitchen}
+```
+
+## Independent doors, windows and garage doors
+
+Visible door/window/opening/garage-door contact sensors and door/garage/gate covers discover independently of lights. Open contacts appear in Happening now with their open duration when a valid timestamp is available; cover motion has no duration because its timestamp describes motion rather than the full open period. Tap a pill for native details. Room summaries include open/unavailable contacts, and room Security sections list their read-only status. No open/close commands are sent.
+
+Explicit configuration overrides discovery (`contacts: []` hides contacts). `exclude` accepts contact entities and areas:
+
+```yaml
+contacts:
+  - {entity: binary_sensor.back_door, name: Back door, room: kitchen}
+  - {entity: cover.garage, name: Garage door, room: garage}
+```

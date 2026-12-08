@@ -358,6 +358,62 @@ describe('Home card: an identical update changes no DOM node', async () => {
     (root.querySelector('[aria-label="Open Kitchen"]') as HTMLElement).click();
     expect(root.querySelector('.presence-pill')).toBeNull();
   });
+  test('unavailable lights never read as all off or quiet', async () => {
+    const {card,hass,root}=await setup();
+    const live=makeHass('unavailable');live.states['media_player.living'].state='off';card.hass=live;
+    expect(root.querySelector('.summary')!.textContent).toContain('1 light unavailable');
+    expect(root.querySelector('.rooms-summary')!.textContent).toBe('Devices unavailable');
+    expect(root.querySelector('.room-detail')!.textContent).toBe('1 light unavailable');
+    expect(root.querySelector<HTMLButtonElement>('.room-toggle')!.disabled).toBe(true);
+    expect(domChanges(root,()=>{card.hass=again(live);})).toBe(0);
+    card.hass={...hass,connection:{connected:false}};
+    expect(root.querySelector('.room-detail')!.textContent).toBe('Unavailable');
+    expect(root.querySelector('.rooms-summary')!.textContent).toBe('Unavailable');
+    card.hass=hass;
+    expect(root.querySelector('.room-detail')!.textContent).toBe('1 light on');
+  });
+
+  test('room readings and heating update without rebuilding the room list', async () => {
+    const {card,hass,root}=await setup();
+    const live={...hass,states:{...hass.states,
+      'sensor.kitchen_temperature':ent('sensor.kitchen_temperature','21.5',{device_class:'temperature',unit_of_measurement:'°C'}),
+      'sensor.kitchen_humidity':ent('sensor.kitchen_humidity','42',{device_class:'humidity',unit_of_measurement:'%'}),
+      'lock.kitchen':ent('lock.kitchen','unlocked'),
+    }};
+    card.setConfig({...config,room_sensors:[{entity:'sensor.kitchen_temperature',room:'kitchen'},{entity:'sensor.kitchen_humidity',room:'kitchen'}],locks:[{entity:'lock.kitchen',name:'Back door',room:'kitchen'}]});card.hass=live;
+    const row=root.querySelector('.room-detail')!;
+    expect(row.textContent).toContain('21.5°C · 42%');expect(row.textContent).toContain('Back door unlocked');
+    expect(domChanges(root,()=>{card.hass=again(live);})).toBe(0);
+    live.states['sensor.kitchen_temperature'].state='unavailable';card.hass=again(live);
+    expect(root.querySelector('.room-detail')).toBe(row);expect(row.textContent).toContain('Temperature unavailable');
+    root.querySelector<HTMLButtonElement>('[aria-label="Open Kitchen"]')!.click();
+    expect(root.querySelector('.summary')!.textContent).toContain('42%');
+  });
+
+  test('thermostat summaries show heating and current readings, then uncertainty', async () => {
+    const {FlatwhiteThermostatCard}=await import('../src/thermostat');define(FlatwhiteThermostatCard);
+    const {card,hass,root}=await setup();
+    card.setConfig({...config,thermostat:{entity:'climate.home'},placement:{thermostat:'kitchen'}});
+    const live={...hass,config:{unit_system:{temperature:'°C'}},states:{...hass.states,'climate.home':ent('climate.home','heat',{hvac_action:'heating',current_temperature:20,current_humidity:45})}};card.hass=live;
+    expect(root.querySelector('.room-detail')!.textContent).toContain('20°C · 45% · Heating');
+    live.states['climate.home'].state='unavailable';card.hass=again(live);
+    expect(root.querySelector('.room-detail')!.textContent).toContain('Climate unavailable');
+    expect(root.querySelector('.room-detail')!.textContent).not.toContain('20°C');
+  });
+
+  test('independent contacts show duration and native details, with read-only room rows', async () => {
+    const {card,hass,root}=await setup();const calls:unknown[]=[];
+    card.setConfig({...config,contacts:[{entity:'binary_sensor.back',name:'Back door',room:'kitchen'}]});
+    const live={...hass,states:{...hass.states,'binary_sensor.back':{...ent('binary_sensor.back','on'),last_changed:new Date(Date.now()-14*60000).toISOString()}},callService:async(...args:unknown[])=>{calls.push(args);}};card.hass=live;
+    const pill=root.querySelector<HTMLButtonElement>('[data-key="contact-binary_sensor.back"] .activity-main')!;
+    expect(pill.textContent).toContain('Back door open');expect(pill.textContent).toContain('14 min');
+    let shown='';card.addEventListener('hass-more-info',(e:any)=>{shown=e.detail.entityId;});pill.click();expect(shown).toBe('binary_sensor.back');
+    root.querySelector<HTMLButtonElement>('[aria-label="Open Kitchen"]')!.click();
+    expect(root.querySelector('.contacts-card')!.textContent).toContain('Open · 14 min');
+    live.states['binary_sensor.back'].state='off';card.hass=again(live);
+    expect(root.querySelector('.contacts-card')!.textContent).toContain('Closed');expect(calls).toEqual([]);
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);
