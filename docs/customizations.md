@@ -171,3 +171,7 @@ camera:
     - {entity: camera.front, name: Front door}
     - {entity: camera.garden_hd_stream, name: Garden, prefix: garden, events: [binary_sensor.garden_person]}
 ```
+
+## Activity destinations
+
+Activity pills first reveal their visible overview card. If that card is hidden, they open its configured room and reveal the control there. When no room destination exists, they open the source entity's native Home Assistant details. A source that has disappeared gives an explicit unavailable message. Needs attention and independent contact pills continue to open their source details directly. Revealed cards receive keyboard focus, and scrolling follows reduced-motion preferences.

@@ -443,6 +443,21 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(sub().querySelector('h2').textContent).toBe('Back');
   });
 
+  test('activity opens the room when its overview card is hidden', async()=>{
+    const {card,hass,root}=await setup();card.setConfig({...config,customise:{overview:{hidden:['lights']}}});card.hass=hass;
+    expect(root.querySelector('.lights-section')).toBeNull();root.querySelector<HTMLButtonElement>('[data-key="lights"] .activity-main')!.click();
+    expect(root.querySelector('h1')!.textContent).toBe('Kitchen');expect(root.querySelector('.lights-section')).not.toBeNull();
+    expect(root.activeElement).toBe(root.querySelector('.lights-section'));
+    (root.activeElement as HTMLElement).blur();
+  });
+
+  test('activity falls back to native details when no room destination exists',async()=>{
+    const {card,hass,root}=await setup();const live={...hass,states:{...hass.states,'lock.front':ent('lock.front','unlocked')}};
+    card.setConfig({...config,locks:[{entity:'lock.front',name:'Front door'}],customise:{overview:{hidden:['locks']}}});card.hass=live;
+    let shown='';card.addEventListener('hass-more-info',(e:any)=>{shown=e.detail.entityId;});
+    root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-main')!.click();expect(shown).toBe('lock.front');
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);
