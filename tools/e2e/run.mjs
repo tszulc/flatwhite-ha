@@ -172,10 +172,19 @@ async function functional(name, options) {
   await text(camera.locator('.status'), 'Offline');
   assert.equal(await camera.locator('.privacy').isDisabled(), true);
   await page.evaluate(() => harness.patch('camera.garden_hd_stream', 'idle'));
+  // Guarantee offscreen placement regardless of card heights or platform fonts.
+  const spacer = await page.evaluateHandle(() => {
+    const spacer = document.createElement('div');
+    spacer.style.height = `${innerHeight}px`;
+    document.body.prepend(spacer);
+    return spacer;
+  });
   await page.mouse.move(5, 5);
   await page.mouse.wheel(0, -100000);
   await poll(() => camera.evaluate(e => e.getBoundingClientRect().top >= innerHeight), Boolean, 'Camera is below viewport');
   await count(camera.locator('.snapshot'), 0);
+  await spacer.evaluate(e => e.remove());
+  await spacer.dispose();
   const overflow = await page.evaluate(() => ({ viewport: innerWidth, width: document.documentElement.scrollWidth }));
   assert(overflow.width <= overflow.viewport + 1, `Horizontal overflow: ${JSON.stringify(overflow)}`);
   await page.screenshot({ path: `${output}/${name}-overview.png`, fullPage: true, animations: 'disabled' });
