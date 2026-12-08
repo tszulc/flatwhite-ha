@@ -238,8 +238,10 @@ h2 { font-size: 20px; letter-spacing: -.022em; font-weight: 650; margin: 0; }
 /* ---------- Room dock ---------- */
 .dock {
   position: sticky; bottom: 28px; z-index: 5; align-self: center; margin-top: 30px;
-  display: flex; gap: 4px; padding: 6px; border-radius: 999px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  display: flex; border-radius: 999px; max-width: 100%;
 }
+/* Keep the glass rim stationary while the room buttons scroll inside it. */
+.dock > .dock-scroll { display: flex; gap: 4px; padding: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; border-radius: inherit; }
 /* Short pages (a room with one or two cards): the page column fills the screen and the dock sits at its foot,
  * so it stays at the bottom everywhere instead of riding up under the last card. */
 main { align-self: stretch; }
@@ -247,7 +249,7 @@ main > .dock { margin-top: auto; }
 main > :has(+ .dock) { margin-bottom: 30px; }
 /* The dock floats over scrolling content: denser frost so cards passing underneath don't show as dark patches behind the names. */
 .dock { background: var(--glass-strong); -webkit-backdrop-filter: blur(40px) saturate(160%); backdrop-filter: blur(40px) saturate(160%); }
-.dock::-webkit-scrollbar { display: none; }
+.dock-scroll::-webkit-scrollbar { display: none; }
 .nav-item {
   -webkit-appearance: none; appearance: none; box-shadow: none; -webkit-tap-highlight-color: transparent;
   flex-shrink: 0; border: 0; background: transparent; color: var(--fg); min-height: 44px; padding: 0 18px;
@@ -255,12 +257,12 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 }
 @media (hover: hover) { .nav-item:hover:not(.active) { background: var(--well); } }
 .nav-item.active { background: transparent; }
-.dock > .dock-pill {
+.dock-scroll > .dock-pill {
   position: absolute; z-index: 0; top: 6px; height: 44px; left: 0; width: 0; border-radius: 999px; pointer-events: none;
   background: var(--raised);
   box-shadow: inset 0 1px 0 var(--rim), inset 0 0 0 1px var(--rim-low), inset 0 -6px 12px -8px rgba(255, 255, 255, .5), 0 8px 18px -8px var(--drop), 0 1px 3px var(--contact);
 }
-.dock > .nav-item { z-index: 1; }
+.dock-scroll > .nav-item { z-index: 1; }
 .room-count {
   min-width: 18px; height: 18px; border-radius: 999px; padding: 0 5px; display: inline-grid; place-items: center;
   font-size: 11px; font-weight: 700; background: var(--active); color: var(--active-fg); font-variant-numeric: tabular-nums;
@@ -306,7 +308,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 
 /* Room bar while customising: every room, hidden ones faded. A tap opens the sheet; a mouse drags straight away,
  * a finger holds first (so a swipe still scrolls the bar) and the pill lifts when the drag arms. */
-.dock.editing { -webkit-user-select: none; user-select: none; }
+.dock-scroll.editing { -webkit-user-select: none; user-select: none; }
 .room-edit { flex-shrink: 0; display: inline-flex; align-items: center; min-height: 44px; padding-right: 4px; border-radius: 999px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim-low); }
 .room-edit.fixed { padding: 0 18px; background: transparent; box-shadow: none; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .room-edit-open {
