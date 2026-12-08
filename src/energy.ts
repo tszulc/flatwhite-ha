@@ -448,7 +448,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     return values;
   }
   private deviceReadout(values: Record<string, number>, fmt: (v: number) => string, unit: string) {
-    return this.deviceIds().map(id => ` · ${this.deviceName(id)}: ${values[id] === undefined ? 'no reading' : `${fmt(values[id])} ${unit}`}`).join('');
+    return this.deviceIds().filter(id => values[id] > 0).map(id => `\n${this.deviceName(id)}: ${fmt(values[id])} ${unit}`).join('');
   }
   private deviceStack(stack: HTMLElement, values: Record<string, number>) {
     const ids = this.deviceIds();

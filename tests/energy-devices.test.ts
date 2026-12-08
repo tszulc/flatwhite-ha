@@ -13,7 +13,7 @@ test('device labels use device names and omit meter suffixes without changing am
   card.setConfig({statistic:'sensor.lights',statistics:['sensor.lights']});
   card.data={states:{'sensor.lights':{attributes:{friendly_name:'Xmas Tree Extra Lights Electric Consumption [Wh]'}}}};
   expect(card.deviceName('sensor.lights')).toBe('Xmas Tree Extra Lights');
-  expect(card.deviceReadout({'sensor.lights':.048},(v:number)=>String(v*1000),'Wh')).toBe(' · Xmas Tree Extra Lights: 48 Wh');
+  expect(card.deviceReadout({'sensor.lights':.048},(v:number)=>String(v*1000),'Wh')).toBe('\nXmas Tree Extra Lights: 48 Wh');
   card.data.states['sensor.lights'].attributes.friendly_name='65" Neo QLED Total Energy';
   expect(card.deviceName('sensor.lights')).toBe('65" Neo QLED');
   card.data.states['sensor.lights'].attributes.friendly_name='Pond Electric Consumption [kWh]';
@@ -83,6 +83,10 @@ test('device breakdown follows the selected period and keeps missing readings di
   expect(Number(segments[1].style.flexGrow)).toBeCloseTo(.25);
   expect(segments[2].hidden).toBe(true);
   expect(card.nodes.hourBars.firstElementChild.getAttribute('aria-label')).toContain('Television: 150 Wh');
+  card.selected=+today;card.render();
+  expect(card.nodes.readout.textContent.split('\n').slice(1)).toEqual(['Television: 150 Wh','sensor.pond: 50 Wh']);
+  expect(card.deviceReadout({'sensor.tv':0},String,'Wh')).toBe('');
+  expect(card.deviceReadout({'sensor.tv':0,'sensor.pond':.05},(v:number)=>String(v*1000),'Wh')).toBe('\nsensor.pond: 50 Wh');
   expect(totals()).not.toContain('Home consumption');
   for(const view of ['week','month'] as const){
     card.view=view;card.render();await settle();
@@ -92,7 +96,9 @@ test('device breakdown follows the selected period and keeps missing readings di
     expect(Date.parse(request.end_time)).toBeLessThanOrEqual(period.to);
     expect(totals()).toContain('Television150 Wh');
     const bar=card.nodes.rangeBars.lastElementChild;
-    expect(bar.getAttribute('aria-label')).toContain('sensor.missing: no reading');
+    expect(bar.getAttribute('aria-label')).not.toContain('sensor.missing');
+    card.selected=+today;card.render();
+    expect(card.nodes.readout.textContent.split('\n').slice(1)).toEqual(['Television: 150 Wh','sensor.pond: 50 Wh']);
     expect(Number(bar.querySelector('.stack').children[1].style.flexGrow)).toBeCloseTo(.25);
   }
   card.disconnectedCallback();

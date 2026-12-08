@@ -50,7 +50,7 @@ try {
               if (root.querySelector('.device-legend:not([hidden])')) {
                 const segments = [...stack.children];
                 if (segments.length !== 2 || fills && Math.abs(segments[0].getBoundingClientRect().height / rect.height - 2 / 3) > .02) issues.push('device proportions');
-                if (!bar.getAttribute('aria-label').includes('sensor.pond:')) issues.push('device details missing');
+                if (fills && !bar.getAttribute('aria-label').includes('\nsensor.pond:')) issues.push('device details missing');
               }
             }
             if (root.querySelectorAll('.range-day.selected').length !== Number(selected)) issues.push('selection count');
