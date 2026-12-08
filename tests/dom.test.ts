@@ -428,6 +428,21 @@ describe('Home card: an identical update changes no DOM node', async () => {
     live.states['binary_sensor.leak'].state='off';card.hass=again(live);expect(root.querySelector('[data-key="attention-binary_sensor.leak"]')).toBeNull();
   });
 
+  test('home follows camera selection for activity and preserves it across rooms', async () => {
+    const {FlatwhiteCameraCard}=await import('../src/camera');define(FlatwhiteCameraCard);
+    const {card,hass,root}=await setup();
+    const cameras=[{entity:'camera.front',name:'Front',events:['binary_sensor.front_motion']},{entity:'camera.back',name:'Back',events:['binary_sensor.back_motion']}];
+    card.setConfig({...config,camera:{...cameras[0],cameras},placement:{camera:'kitchen'}});
+    card.hass={...hass,states:{...hass.states,'camera.front':ent('camera.front','idle'),'camera.back':ent('camera.back','idle'),'binary_sensor.front_motion':ent('binary_sensor.front_motion','off'),'binary_sensor.back_motion':ent('binary_sensor.back_motion','on')}};
+    const sub=()=>card.cameraCard.shadowRoot as ShadowRoot;
+    const picker=sub().querySelector('.camera-picker') as HTMLSelectElement;picker.value='camera.back';picker.dispatchEvent(new Event('change'));
+    expect(root.querySelector('[data-key="camera"]')!.textContent).toContain('Back');
+    // Happy DOM does not clear nested focus when the next room replaces its host.
+    sub().querySelector<HTMLSelectElement>('.camera-picker')!.blur();
+    root.querySelector<HTMLButtonElement>('[aria-label="Open Kitchen"]')!.click();
+    expect(sub().querySelector('h2').textContent).toBe('Back');
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);

@@ -13,7 +13,7 @@ import glass from './glass.css' with { type: 'text' };
  * The stream only plays while the card is on screen and the page is visible: a live video
  * decoding behind the fold costs a phone dearly (see #10).
  */
-export interface CameraConfig {
+export interface CameraChoice {
   type?: string;
   /** The camera entity to show, e.g. camera.garden_hd_stream. */
   entity: string;
@@ -23,6 +23,7 @@ export interface CameraConfig {
   /** Binary sensors (motion, person, pet …) for the "Happening now" capsule and the status line. */
   events?: string[];
 }
+export interface CameraConfig extends CameraChoice {cameras?:CameraChoice[];}
 
 export type Detect = 'people' | 'pets' | 'both' | 'off';
 const DETECT: [Detect, string][] = [['people', 'People'], ['pets', 'Pets'], ['both', 'Both'], ['off', 'Off']];
@@ -88,6 +89,7 @@ export class FlatwhiteCameraCard extends HTMLElement {
 
   setConfig(config: CameraConfig) {
     if (!config.entity?.startsWith('camera.')) throw new Error('Set the camera entity, e.g. camera.garden_hd_stream.');
+    if(config.cameras!==undefined&&(!Array.isArray(config.cameras)||config.cameras.some(c=>!c||!/^camera\.[a-z0-9_]+$/.test(c.entity))))throw new Error('camera.cameras must list camera entity configurations.');
     this.config = { ...config };
     this.nodes = {};
     this.detectButtons = [];
@@ -143,6 +145,18 @@ export class FlatwhiteCameraCard extends HTMLElement {
     this.nodes.name = el('h2');
     this.nodes.status = el('p', 'status');
     titles.append(this.nodes.name, this.nodes.status);
+    const choices=[...new Map([...(this.config.cameras||[]),this.config].map(c=>[c.entity,c])).values()];
+    if(choices.length>1){
+      const picker=el('select','camera-picker');picker.setAttribute('aria-label','Choose camera');
+      for(const choice of choices){const option=el('option','',choice.name||this.data?.states[choice.entity]?.attributes.friendly_name||choice.entity.split('.')[1].replace(/_/g,' '));option.value=choice.entity;picker.append(option);}
+      picker.value=this.config.entity;this.nodes.picker=picker;titles.append(picker);
+      picker.addEventListener('change',()=>{
+        const choice=choices.find(c=>c.entity===picker.value);if(!choice||this.busy){picker.value=this.config.entity;return;}
+        this.setConfig({...choice,cameras:choices});
+        this.dispatchEvent(new CustomEvent('flatwhite-camera-selected',{detail:{entity:choice.entity},bubbles:true,composed:true}));
+        this.root.querySelector<HTMLSelectElement>('.camera-picker')?.focus();
+      });
+    }
     this.nodes.privacy = el('button', 'privacy');
     (this.nodes.privacy as HTMLButtonElement).type = 'button';
     this.nodes.privacy.append(icon('mdi:eye-off-outline'), el('span', 'privacy-label'));
@@ -318,6 +332,7 @@ export class FlatwhiteCameraCard extends HTMLElement {
   private update() {
     if (!this.nodes.card || !this.data) return;
     const n = this.nodes;
+    if(n.picker)(n.picker as HTMLSelectElement).disabled=!!this.busy;
     const cam = this.data.states[this.config.entity];
     const online = connected(this.data) && !!cam && cam.state !== 'unavailable';
     const privacyEntity = this.e('switch', 'privacy');

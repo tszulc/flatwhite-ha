@@ -73,6 +73,40 @@ describe('Camera discovery leaves out cameras other cards show', () => {
   });
 });
 
+test('camera picker keeps distinct bindings, drops old playback and preserves the full list', async()=>{
+  const {hass,calls}=tapoHass();
+  Object.assign(hass.states,{'camera.porch':ent('camera.porch','idle',{access_token:'porch'}),'switch.porch_privacy':ent('switch.porch_privacy','off')});
+  const card=document.createElement('fw-camera-test') as any;
+  card.setConfig({...discover(hass).camera,cameras:[{entity:'camera.porch',prefix:'porch',name:'Porch'}]});document.body.append(card);card.visible=true;card.hass=hass;
+  const root=card.shadowRoot as ShadowRoot;const old=root.querySelector('.snapshot')!;let selected='';card.addEventListener('flatwhite-camera-selected',(e:any)=>{selected=e.detail.entity;});
+  const choose=(entity:string)=>{const picker=root.querySelector<HTMLSelectElement>('.camera-picker')!;picker.value=entity;picker.dispatchEvent(new Event('change'));};
+  choose('camera.porch');expect(selected).toBe('camera.porch');expect(old.isConnected).toBe(false);
+  expect(root.querySelector('.snapshot')!.getAttribute('src')).toContain('/camera.porch?');
+  expect(root.querySelectorAll('.camera-picker option').length).toBe(2);
+  root.querySelector<HTMLButtonElement>('.privacy')!.click();await Promise.resolve();await Promise.resolve();
+  expect(calls.at(-1)).toEqual(['switch','turn_on',{entity_id:'switch.porch_privacy'}]);
+  choose('camera.garden_hd_stream');expect(root.querySelector('h2')!.textContent).toBe('Garden camera');
+  expect(root.querySelectorAll('.camera-picker option').length).toBe(2);
+  expect(()=>card.setConfig({entity:'camera.porch',cameras:[{entity:'light.bad'}]})).toThrow();
+  root.querySelector<HTMLSelectElement>('.camera-picker')!.blur();
+});
+
+test('camera discovery offers one stream per physical device and respects exclusions',()=>{
+  const {hass}=tapoHass();Object.assign(hass.states,{'camera.porch':ent('camera.porch','idle')});
+  hass.entities={...hass.entities,'camera.porch':{entity_id:'camera.porch',device_id:'porch',area_id:'garden',platform:'onvif'}};
+  const found=discover(hass).camera!;expect(found.cameras?.map(c=>c.entity)).toEqual(['camera.garden_hd_stream','camera.porch']);
+  expect(discover(hass,['camera.porch']).camera?.cameras).toBeUndefined();
+  expect(discover(hass,['garden']).camera).toBeUndefined();
+});
+
+test('camera cannot switch while a command is pending',async()=>{
+  const {hass}=tapoHass();let finish!:()=>void;hass.callService=()=>new Promise<void>(resolve=>{finish=resolve;});
+  const card=document.createElement('fw-camera-test') as any;card.setConfig({...discover(hass).camera,cameras:[{entity:'camera.porch'}]});document.body.append(card);card.hass=hass;
+  const root=card.shadowRoot as ShadowRoot;root.querySelector<HTMLButtonElement>('.privacy')!.click();
+  const picker=root.querySelector<HTMLSelectElement>('.camera-picker')!;expect(picker.disabled).toBe(true);picker.value='camera.porch';picker.dispatchEvent(new Event('change'));
+  expect(root.querySelector('h2')!.textContent).toBe('Garden camera');finish();await Promise.resolve();await Promise.resolve();expect(picker.disabled).toBe(false);
+});
+
 describe('Camera helpers', () => {
   test('detection as one choice', () => {
     expect(detectState('high', 'off')).toBe('people');
