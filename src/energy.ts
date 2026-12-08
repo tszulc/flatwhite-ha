@@ -410,7 +410,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
       (['night', 'day', 'peak'] as Band[]).forEach((band, k) => {
         const seg = stack.children[k] as HTMLElement;
         seg.toggleAttribute('hidden', !d.bands[band]);
-        if (d.bands[band]) setStyleProp(seg, 'flex-grow', String(d.bands[band]));
+        if (d.bands[band]) setStyleProp(seg, 'flex-grow', String(d.bands[band] / d.total));
       });
       if (peak) { setText(tag, fmt(d.total)); setStyleProp(tag, '--h', h); }
     });

@@ -34,6 +34,15 @@ The performance fixture puts the selected car first in discovery order for both 
 
 ## Interactive harness
 
+For the week/month bar geometry and selection regression (944px and 320px, with and without rate bands):
+
+```sh
+bun run build
+node tools/e2e/energy-bars.mjs
+```
+
+This checks that the fills reach their borders, only the selected bar has an outline, and the average line uses the same scale. Screenshots are saved in `artifacts/e2e/energy-bars/`.
+
 ```sh
 bun run build
 node tools/e2e/server.mjs
