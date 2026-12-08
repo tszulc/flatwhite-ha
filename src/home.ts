@@ -202,7 +202,7 @@ const bento=el('div','bento');main.append(bento);
       if(sensor){const e=this.entity(sensor.entity);readings.push(validStateNumber(e?.state)?`${Math.round(Number(e!.state)*10)/10}${e!.attributes.unit_of_measurement||''}`:`${readable(kind)} unavailable`);continue;}
       const climate=this.place('thermostat')===room?this.entity(this.config.thermostat?.entity):undefined;
       const value=climate?.attributes[kind==='temperature'?'current_temperature':'current_humidity'];
-      if(validStateNumber(value))readings.push(`${Math.round(Number(value)*10)/10}${kind==='humidity'?'%':this.data?.config?.unit_system?.temperature||''}`);
+      if(validState(climate?.state)&&validStateNumber(value))readings.push(`${Math.round(Number(value)*10)/10}${kind==='humidity'?'%':this.data?.config?.unit_system?.temperature||''}`);
     }
     return readings;
   }

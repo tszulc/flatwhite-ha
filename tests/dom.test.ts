@@ -396,8 +396,9 @@ describe('Home card: an identical update changes no DOM node', async () => {
     card.setConfig({...config,thermostat:{entity:'climate.home'},placement:{thermostat:'kitchen'}});
     const live={...hass,config:{unit_system:{temperature:'°C'}},states:{...hass.states,'climate.home':ent('climate.home','heat',{hvac_action:'heating',current_temperature:20,current_humidity:45})}};card.hass=live;
     expect(root.querySelector('.room-detail')!.textContent).toContain('20°C · 45% · Heating');
-    live.states['climate.home'].state='unavailable';live.states['climate.home'].attributes={};card.hass=again(live);
+    live.states['climate.home'].state='unavailable';card.hass=again(live);
     expect(root.querySelector('.room-detail')!.textContent).toContain('Climate unavailable');
+    expect(root.querySelector('.room-detail')!.textContent).not.toContain('20°C');
   });
 
   test('independent contacts show duration and native details, with read-only room rows', async () => {
