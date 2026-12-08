@@ -8,6 +8,22 @@ const NOMA_KEYS = { mist_output: 'vapour_setting', mist_temperature: 'mist_setti
 
 const BINDING_KEYS = Object.keys(NOMA_KEYS) as (keyof typeof NOMA_KEYS)[];
 
+export function humidifierBindings(config:HumidifierConfig,hass?:Hass,registry?:RegistryItem[]) {
+    const entries: RegistryItem[] = registry || Object.entries(hass?.entities || {}).map(([entity_id, entry]) => ({ ...entry, entity_id }));
+    const device = entries.find(entry => entry.entity_id === config.entity)?.device_id;
+    const bindings = { ...config };
+    for (const key of BINDING_KEYS) {
+      if (bindings[key] !== undefined || !device) continue;
+      const domain = key === 'water_tank_empty' ? 'binary_sensor.' : 'select.';
+      const matches = entries.filter(entry => entry.device_id === device && !entry.disabled_by && entry.entity_id.startsWith(domain) && (
+        entry.translation_key === key || entry.entity_id.endsWith('_' + key) ||
+        (entry.platform === 'nomaiq' && entry.unique_id?.startsWith(`nomaiq_${NOMA_KEYS[key]}_`))
+      ));
+      if (matches.length === 1) bindings[key] = matches[0].entity_id;
+    }
+    return bindings;
+}
+
 export class FlatwhiteHumidifierCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
   private config: HumidifierConfig = { entity: '' };
@@ -94,21 +110,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     if (this.registrySource === source) this.update();
   }
 
-  private bindings() {
-    const registry: RegistryItem[] = this.registry || Object.entries(this.data?.entities || {}).map(([entity_id, entry]) => ({ ...entry, entity_id }));
-    const device = registry.find(entry => entry.entity_id === this.config.entity)?.device_id;
-    const bindings = { ...this.config };
-    for (const key of BINDING_KEYS) {
-      if (bindings[key] !== undefined || !device) continue;
-      const domain = key === 'water_tank_empty' ? 'binary_sensor.' : 'select.';
-      const matches = registry.filter(entry => entry.device_id === device && !entry.disabled_by && entry.entity_id.startsWith(domain) && (
-        entry.translation_key === key || entry.entity_id.endsWith('_' + key) ||
-        (entry.platform === 'nomaiq' && entry.unique_id?.startsWith(`nomaiq_${NOMA_KEYS[key]}_`))
-      ));
-      if (matches.length === 1) bindings[key] = matches[0].entity_id;
-    }
-    return bindings;
-  }
+  private bindings() { return humidifierBindings(this.config,this.data,this.registry); }
 
   private async call(service: string, data: Record<string, unknown> = {}, entityId = this.config.entity) {
     const entity = this.data?.states[this.config.entity];
