@@ -1,4 +1,4 @@
-import { el, icon, moreInfo, setAttr, setChildren, setStyleProp, setText, type Hass } from './types';
+import { button, el, icon, moreInfo, setAttr, setChildren, setStyleProp, setText, type Hass } from './types';
 import { addDays, anchorDay, bandOf, comparePct, monthToDate, startOfDay, summarize, VIEW_DAYS, windowFor, WindowCache, type Band, type Point, type View } from './energy-range';
 import {EnergyFlow} from './energy-flow';
 import {energyFromPreferences,powerLabel,watts as powerWatts,type EnergyFlowConfig,type EnergySources} from './energy-sources';
@@ -110,8 +110,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     this.nodes.liveValue = el('span', 'live-value');
     live.append(el('span', 'live-dot'), this.nodes.liveValue);
     this.nodes.live = live;
-    const glyph = el('span', 'glyph');
-    glyph.append(icon('mdi:flash-outline'));
+    const glyph = button('Open electricity page', 'mdi:flash-outline', () => window.location.assign('/energy/electricity'), 'glyph');
     head.append(titles, live, glyph);
 
     // Which period: Day, Week or Month, and ‹ › to page through them.

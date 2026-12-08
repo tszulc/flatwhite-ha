@@ -65,10 +65,14 @@ try {
         await card.locator('.readout').click();
       }
     }
+    await Promise.all([
+      page.waitForURL(`${server.url}/energy/electricity`),
+      page.locator('flatwhite-energy-card').getByRole('button', { name: 'Open electricity page', exact: true }).click(),
+    ]);
     await page.close();
   }
   assert.deepEqual([...new Set(failures)], [], 'Range fills and outlines match the selected bars');
-  console.log('Energy bar geometry and selection pass at 944px and 320px, with and without rate bands.');
+  console.log('Energy bar geometry, selection, and electricity page navigation pass at 944px and 320px, with and without rate bands.');
 } finally {
   await browser.close(); await server.close();
 }
