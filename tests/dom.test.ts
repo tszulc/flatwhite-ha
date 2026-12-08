@@ -428,6 +428,36 @@ describe('Home card: an identical update changes no DOM node', async () => {
     live.states['binary_sensor.leak'].state='off';card.hass=again(live);expect(root.querySelector('[data-key="attention-binary_sensor.leak"]')).toBeNull();
   });
 
+  test('home follows camera selection for activity and preserves it across rooms', async () => {
+    const {FlatwhiteCameraCard}=await import('../src/camera');define(FlatwhiteCameraCard);
+    const {card,hass,root}=await setup();
+    const cameras=[{entity:'camera.front',name:'Front',events:['binary_sensor.front_motion']},{entity:'camera.back',name:'Back',events:['binary_sensor.back_motion']}];
+    card.setConfig({...config,camera:{...cameras[0],cameras},placement:{camera:'kitchen'}});
+    card.hass={...hass,states:{...hass.states,'camera.front':ent('camera.front','idle'),'camera.back':ent('camera.back','idle'),'binary_sensor.front_motion':ent('binary_sensor.front_motion','off'),'binary_sensor.back_motion':ent('binary_sensor.back_motion','on')}};
+    const sub=()=>card.cameraCard.shadowRoot as ShadowRoot;
+    const picker=sub().querySelector('.camera-picker') as HTMLSelectElement;picker.value='camera.back';picker.dispatchEvent(new Event('change'));
+    expect(root.querySelector('[data-key="camera"]')!.textContent).toContain('Back');
+    // Happy DOM does not clear nested focus when the next room replaces its host.
+    sub().querySelector<HTMLSelectElement>('.camera-picker')!.blur();
+    root.querySelector<HTMLButtonElement>('[aria-label="Open Kitchen"]')!.click();
+    expect(sub().querySelector('h2').textContent).toBe('Back');
+  });
+
+  test('activity opens the room when its overview card is hidden', async()=>{
+    const {card,hass,root}=await setup();card.setConfig({...config,customise:{overview:{hidden:['lights']}}});card.hass=hass;
+    expect(root.querySelector('.lights-section')).toBeNull();root.querySelector<HTMLButtonElement>('[data-key="lights"] .activity-main')!.click();
+    expect(root.querySelector('h1')!.textContent).toBe('Kitchen');expect(root.querySelector('.lights-section')).not.toBeNull();
+    expect(root.activeElement).toBe(root.querySelector('.lights-section'));
+    (root.activeElement as HTMLElement).blur();
+  });
+
+  test('activity falls back to native details when no room destination exists',async()=>{
+    const {card,hass,root}=await setup();const live={...hass,states:{...hass.states,'lock.front':ent('lock.front','unlocked')}};
+    card.setConfig({...config,locks:[{entity:'lock.front',name:'Front door'}],customise:{overview:{hidden:['locks']}}});card.hass=live;
+    let shown='';card.addEventListener('hass-more-info',(e:any)=>{shown=e.detail.entityId;});
+    root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-main')!.click();expect(shown).toBe('lock.front');
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);

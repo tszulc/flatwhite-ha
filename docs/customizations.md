@@ -157,3 +157,21 @@ attention:
 These dashboard indicators do not replace dedicated smoke/CO alarms or leak protection.
 
 Maintenance pills share this row after urgent hazards: percentage battery sensors at **20% or below**, active binary low-battery sensors and configured dishwasher salt/rinse-aid refill events. A device with both numeric and binary battery sensors gets one low-battery pill. Voltage readings are not interpreted as percentages, normal sleeping/offline devices are not maintenance alarms, and resolved warnings disappear. Names and Home Assistant area names identify the device; tap for native details. Existing car low-battery activity is promoted into the attention group without duplicating its battery sensor.
+
+## Camera picker
+
+When discovery finds several cameras, a labelled dropdown switches the existing camera card between them. Each camera keeps its own stream, privacy/PTZ controls and detection sensors; switching releases the previous playback. HD is preferred for Tapo devices and duplicate streams on the same registered device are omitted. Vacuum maps and printer chamber cameras remain on their own cards. Selection survives normal dashboard updates and room navigation; the card stays in its initial discovered room. The picker pauses while a command is in flight.
+
+An explicit `camera` still selects a single camera unless a list is supplied. The same configuration works on the standalone camera card:
+
+```yaml
+camera:
+  entity: camera.front
+  cameras:
+    - {entity: camera.front, name: Front door}
+    - {entity: camera.garden_hd_stream, name: Garden, prefix: garden, events: [binary_sensor.garden_person]}
+```
+
+## Activity destinations
+
+Activity pills first reveal their visible overview card. If that card is hidden, they open its configured room and reveal the control there. When no room destination exists, they open the source entity's native Home Assistant details. A source that has disappeared gives an explicit unavailable message. Needs attention and independent contact pills continue to open their source details directly. Revealed cards receive keyboard focus, and scrolling follows reduced-motion preferences.

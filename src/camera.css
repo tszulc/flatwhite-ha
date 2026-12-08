@@ -25,6 +25,7 @@ ha-icon { --mdc-icon-size: 18px; }
 
 header { grid-area: head; display: flex; align-items: center; gap: 14px; }
 .titles { flex: 1; min-width: 0; }
+.camera-picker { margin-top: 8px; max-width: 100%; }
 h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .status { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .camera.alert .status { color: var(--warning); }

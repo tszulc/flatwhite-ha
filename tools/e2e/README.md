@@ -2,6 +2,8 @@
 
 After building, `node tools/e2e/home-status.mjs` checks presence/lock/attention ordering, maintenance pills, alert clearing, unavailable lights and read-only contact rows on desktop and Pixel 7. Screenshots are saved under `artifacts/e2e/home-status/`. It uses the same fake backend boundaries described below.
 
+`node tools/e2e/camera-navigation.mjs` checks camera switching, stream/control isolation, selection across rooms, hidden-card navigation and native-details fallback on desktop and Pixel 7. Screenshots are saved under `artifacts/e2e/camera-navigation/`.
+
 This reproduces the scratchpad testing approach in the repository. It serves the **built distribution bundle**, mounts `flatwhite-home-card`, supplies fake Home Assistant registries/states, records service calls and echoes delayed acknowledgements. Playwright clicks the real rendered controls across shadow roots.
 
 ## Run

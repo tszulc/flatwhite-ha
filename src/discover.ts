@@ -1,3 +1,4 @@
+import type {CameraConfig,CameraChoice} from './camera';
 import type {ModesConfig} from './modes';
 import type {Contact} from './contacts';
 import type {PondConfig} from './pond';
@@ -29,7 +30,7 @@ export interface Discovered {
   energy?:EnergySettings;
   humidifier?:{entity:string;name?:string};
   pond?:PondConfig;
-  camera?:{entity:string;prefix?:string;name?:string;events?:string[]};
+  camera?:CameraConfig;
   placement?:Partial<Record<Card,string>>;
 }
 
@@ -148,14 +149,15 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
   // Camera: a Tapo camera (tapo_control) first, for its controls; otherwise any camera, for the live view.
   // Cameras on a device another card already shows are left out: a robot vacuum's map, a 3D printer's chamber camera.
   const cams=ids.filter(id=>id.startsWith('camera.')&&visible(id)&&!shown.has(reg[id]?.device_id));const tapo=cams.filter(id=>platform(id)==='tapo_control');
-  const cam=tapo.find(id=>id.endsWith('_hd_stream'))||tapo[0]||cams[0];
-  if(cam){
-    const m=/^camera\.(.+)_(hd|sd)_stream$/.exec(cam);const dev=reg[cam]?.device_id;const d=device(cam);
-    // Its motion / person / pet sensors, for "Happening now".
-    const events=dev?ids.filter(id=>id.startsWith('binary_sensor.')&&reg[id]?.device_id===dev&&(/motion|occupancy|presence/.test(String(hass.states[id]?.attributes.device_class||''))||/motion|person|people|pet|vehicle/.test(id))):[];
-    out.camera={entity:cam,prefix:platform(cam)==='tapo_control'&&m?m[1]:undefined,name:d?.name_by_user||d?.name||undefined,events:events.length?events:undefined};
-    place('camera',cam);
+  const seenCameras=new Set<string>();const cameras:CameraChoice[]=[];
+  for(const entity of [...tapo.filter(id=>id.endsWith('_hd_stream')),...tapo,...cams]){
+    const entry=reg[entity],dev=entry?.device_id,key=dev||entity;
+    if(seenCameras.has(key)||entry?.disabled_by||exclude.has(entry?.area_id||device(entity)?.area_id||''))continue;
+    seenCameras.add(key);const d=device(entity),m=/^camera\.(.+)_(hd|sd)_stream$/.exec(entity);
+    const events=dev?ids.filter(id=>id.startsWith('binary_sensor.')&&reg[id]?.device_id===dev&&!reg[id]?.disabled_by&&visible(id)&&(/motion|occupancy|presence/.test(String(hass.states[id]?.attributes.device_class||''))||/motion|person|people|pet|vehicle/.test(id))):[];
+    cameras.push({entity,prefix:platform(entity)==='tapo_control'&&m?m[1]:undefined,name:d?.name_by_user||d?.name||undefined,events:events.length?events:undefined});
   }
+  if(cameras.length){out.camera={...cameras[0],...(cameras.length>1?{cameras}:{})};place('camera',cameras[0].entity);}
   const humidifier=ids.find(id=>id.startsWith('humidifier.')&&visible(id)&&hass.states[id]?.attributes.device_class!=='dehumidifier');
   if(humidifier){out.humidifier={entity:humidifier};place('humidifier',humidifier);}
   const thermostat=ids.find(id=>id.startsWith('climate.')&&visible(id)&&!reg[id]?.disabled_by&&!exclude.has(reg[id]?.area_id||device(id)?.area_id||''));
