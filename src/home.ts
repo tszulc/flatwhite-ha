@@ -120,7 +120,7 @@ const bento=el('div','bento');main.append(bento);
     const glances=el('section','glances');if(!hide.has('dishwasher')&&(home||this.room===this.place('dishwasher'))&&this.config.dishwasher&&!this.dishPrefix())this.glance(glances,'Dishwasher','mdi:dishwasher',this.config.dishwasher,'dishwasher');if(!hide.has('vacuum')&&(home||this.room===this.place('vacuum'))&&this.config.vacuum&&!this.config.vacuum.startsWith('vacuum.'))this.glance(glances,'Robot vacuum','mdi:robot-vacuum',this.config.vacuum,'vacuum');if(!hide.has('tesla')&&(home||this.room===this.place('tesla'))&&this.config.car_battery&&!hasCar(this.config.tesla))this.glance(glances,'Tesla','mdi:car-electric-outline',this.config.car_battery,'car');if(glances.childElementCount){if(ordered)glances.style.order=String(CARD_KEYS.length);bento.append(glances);}
     if(!home&&this.roomContacts().length)bento.append(this.buildContacts());
     if(!home){
-      for(const [name,selector] of [['Climate','flatwhite-thermostat-card,flatwhite-humidifier-card'],['Pond','flatwhite-pond-card'],['Security','flatwhite-camera-card,.locks-card,.contacts-card'],['Media','flatwhite-tv-card,.media-card']]){
+      for(const [name,selector] of [['Climate','flatwhite-thermostat-card,flatwhite-humidifier-card'],['Pond','flatwhite-pond-card'],['Security','flatwhite-camera-card,.locks-card,.contacts-card'],['Media','flatwhite-tv-card,.media-card'],['Network','flatwhite-network-card']]){
         const cards=[...bento.querySelectorAll<HTMLElement>(`:scope > :is(${selector})`)];if(!cards.length)continue;
         const section=el('section','room-section');const heading=el('div','section-heading');heading.append(el('h2','',name));section.append(heading,...cards);bento.append(section);
       }
