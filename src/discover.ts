@@ -98,7 +98,7 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
 
   // Lights: every visible light in an area. Light groups are skipped: their members are already here.
   const lights:Light[]=[];
-  for(const id of ids){if(!id.startsWith('light.')||!visible(id)||onCamera(id))continue;const e=hass.states[id];if(Array.isArray(e.attributes.entity_id)||e.attributes.is_hue_group)continue;const room=areaOf(id);if(!room)continue;const name=shortName(id,room);lights.push({entity:id,name,room,icon:reg[id]?.icon||e.attributes.icon||pick(LIGHT_ICONS,name,'mdi:lightbulb-outline')});}
+  for(const id of ids){if(!id.startsWith('light.')||!visible(id)||onCamera(id))continue;const e=hass.states[id];if(Array.isArray(e.attributes.entity_id)||e.attributes.is_hue_group)continue;const room=areaOf(id);if(!room)continue;const name=reg[id]?.name||shortName(id,room);lights.push({entity:id,name,room,icon:reg[id]?.icon||e.attributes.icon||pick(LIGHT_ICONS,name,'mdi:lightbulb-outline')});}
   if(lights.length)out.lights=lights;
 
   const locks=ids.filter(id=>id.startsWith('lock.')&&visible(id)&&!exclude.has(reg[id]?.area_id||device(id)?.area_id||'')).map(entity=>({entity,name:friendly(entity),room:areaOf(entity)}));
