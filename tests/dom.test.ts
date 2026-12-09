@@ -862,6 +862,42 @@ describe('Room device sections', async () => {
     hass.entities['switch.water_bowl_powerswitch'] = { device_id: 'bowl', hidden: true } as any;
     expect(discover(hass).water_bowl).toBeUndefined();
   });
+  test('Overview locks show paired door position before live lock status', async () => {
+    const hass = makeHass();
+    Object.assign(hass.states, {
+      'binary_sensor.halo_door': { entity_id: 'binary_sensor.halo_door', state: 'off', attributes: { device_class: 'door' } },
+      'lock.spare': { entity_id: 'lock.spare', state: 'locked', attributes: {} },
+    });
+    Object.assign(hass.entities, { 'binary_sensor.halo_door': { device_id: 'lock' } });
+    const card = mount<any>(FlatwhiteHomeCard);
+    card.setConfig({}); document.body.append(card); card.hass = hass;
+    await settle();
+    const root = card.shadowRoot as ShadowRoot;
+    const row = root.querySelector('.locks-card .room-row')!;
+    const status = () => row.querySelector('.room-detail')!.textContent;
+    expect(status()).toBe('Closed ⋅ Locked');
+    expect(root.querySelectorAll('.locks-card .room-detail')[1].textContent).toBe('Locked');
+    expect(domChanges(root, () => { card.hass = again(hass); })).toBe(0);
+    let shown = ''; card.addEventListener('hass-more-info', (e: any) => { shown = e.detail.entityId; });
+    row.querySelector<HTMLButtonElement>('.room-open')!.click(); expect(shown).toBe('lock.halo_select');
+    hass.states['binary_sensor.halo_door'].state = 'on'; card.hass = again(hass);
+    expect(status()).toBe('Open ⋅ Locked');
+    hass.states['lock.halo_select'].state = 'unlocked'; card.hass = again(hass);
+    expect(status()).toBe('Open ⋅ Unlocked');
+    expect(row.querySelector('ha-icon')!.getAttribute('icon')).toBe('mdi:lock-open-variant-outline');
+    hass.states['binary_sensor.halo_door'].state = 'unknown'; card.hass = again(hass);
+    expect(status()).toBe('Unavailable ⋅ Unlocked');
+    hass.connection.connected = false; card.hass = again(hass);
+    expect(status()).toBe('Unavailable ⋅ Unavailable');
+    hass.connection.connected = true;
+    (hass.entities as any)['binary_sensor.halo_door'] = { area_id: 'back_entry' }; card.hass = again(hass);
+    expect(status()).toBe('Unlocked');
+    (hass.entities as any)['binary_sensor.halo_door'] = { device_id: 'lock' }; card.hass = again(hass);
+    expect(status()).toBe('Unavailable ⋅ Unlocked');
+    Object.assign(hass.states, { 'binary_sensor.second_door': { entity_id: 'binary_sensor.second_door', state: 'off', attributes: { device_class: 'opening' } } });
+    Object.assign(hass.entities, { 'binary_sensor.second_door': { device_id: 'lock' } }); card.hass = again(hass);
+    expect(root.querySelector('.locks-card .room-detail')!.textContent).toBe('Unlocked');
+  });
   test('combines a lock and its device door contact, keeping other contacts separate', async () => {
     const hass = makeHass();
     Object.assign(hass.states, {
