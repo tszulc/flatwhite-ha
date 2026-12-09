@@ -21,7 +21,7 @@ import glass from './glass.css' with {type:'text'};
 import {Lighting} from './light';
 import {FlatwhiteWeatherCard} from './weather';
 import {photo as photoUrl,bindPhoto,setPhotoBase} from './photos';
-import {discover,loadEnergy,type CarSelection,type RoomSensor} from './discover';
+import {discover,fetchLightNameOverrides,loadEnergy,type CarSelection,type RoomSensor} from './discover';
 import {FlatwhiteEnergyCard,type EnergyConfig} from './energy';import {energyActivity} from './energy-sources';import {ScrollGuard} from './scroll-guard';
 /** Photo file and fallback icon for a speaker: homepod-mini.webp, sonos-one.webp, tv.webp, else speaker.webp. */
 function speakerKind(m:{entity:string;name:string}){const k=(m.entity+' '+m.name).toLowerCase();return k.includes('homepod')?{file:'homepod-mini.webp',glyph:'mdi:speaker'}:k.includes('sonos')?{file:'sonos-one.webp',glyph:'mdi:speaker'}:/(^|[^a-z])tv([^a-z]|$)/.test(k)?{file:'tv.webp',glyph:'mdi:television'}:{file:'speaker.webp',glyph:'mdi:speaker'};}
@@ -47,8 +47,23 @@ export class FlatwhiteHomeCard extends HTMLElement {
   get editMode(){return this.inEditMode}
   /** In the card editor's preview or a dashboard in edit mode, where Done would save onto the stored card behind the editor's back. If unsure, it counts. */
   private inEditor(){if(this.inPreview||this.inEditMode||this.hasAttribute('preview'))return true;let n:Node|null=this;while(n){if(n instanceof Element&&(EDITOR_HOSTS.has(n.localName)||(n as any).editMode===true||(n as any).lovelace?.editMode))return true;n=n.parentNode instanceof ShadowRoot?n.parentNode.host:n.parentNode}return false}
-  set hass(value:Hass){this.data=value;this.restoreSession();if(this.userConfig.discover!==false)loadEnergy(value,this.energyReady);this.config=this.resolve(this.live());this.build();this.update();}
-  private energyReady=()=>{this.config=this.resolve(this.live());this.build();this.update();};
+  set hass(value:Hass){this.data=value;this.restoreSession();if(this.userConfig.discover!==false)loadEnergy(value,this.refreshDiscovery);this.config=this.resolve(this.live());this.build();this.update();}
+  private lightNameLookup?:{source:NonNullable<Hass['entities']>;names?:ReadonlyMap<string,string>};
+  private explicitLightNames(hass:Hass){
+    const source=hass.entities;
+    if(!source||!hass.callWS)return;
+    if(this.lightNameLookup?.source!==source){
+      const lookup:{source:typeof source;names?:ReadonlyMap<string,string>}={source};
+      this.lightNameLookup=lookup;
+      void fetchLightNameOverrides(hass).then(names=>{
+        if(this.lightNameLookup!==lookup||this.data?.entities!==source||!names.size)return;
+        lookup.names=names;
+        this.refreshDiscovery();
+      });
+    }
+    return this.lightNameLookup?.names;
+  }
+  private refreshDiscovery=()=>{this.config=this.resolve(this.live());this.build();this.update();};
   /** The YAML, with anything it leaves out filled in from Home Assistant's areas, devices and integrations. */
   /** The merged config with the user's `customise` settings applied: visible rooms only, hidden lights and speakers dropped (kept while customising, so they show faded and can be brought back). */
   private resolve(base:HomeConfig=this.userConfig):HomeConfig{const merged=this.merge(base);const rooms=customiseRooms(merged.rooms||[],merged.customise);this.allRooms=rooms.all;this.areaRooms=merged.rooms||[];const out:HomeConfig={...merged,rooms:rooms.visible};if(!this.session){if(merged.lights)out.lights=withoutHidden(merged.lights,merged.customise);if(merged.media)out.media=withoutHidden(merged.media,merged.customise);}return out;}
@@ -68,7 +83,8 @@ export class FlatwhiteHomeCard extends HTMLElement {
   private merge(user:HomeConfig=this.userConfig):HomeConfig{
     this.foundPlacement={};
     if(!this.data||(user.discover===false&&!user.car))return {...user};
-    const discovered=discover(this.data,user.exclude,user.car);
+    const lightNames=user.discover!==false&&!user.lights?this.explicitLightNames(this.data):undefined;
+    const discovered=discover(this.data,user.exclude,user.car,lightNames);
     // An explicit car still needs its device's entities when general discovery is off.
     const found=user.discover===false?{tesla:discovered.tesla}:discovered;
     const merged:HomeConfig={...user};

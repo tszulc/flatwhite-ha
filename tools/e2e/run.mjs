@@ -71,6 +71,10 @@ async function functional(name, options) {
   await text(car.locator('.level'), '72');
   assert.equal(await car.locator('.car img').getAttribute('data-photo'), '/local/stellantis_vehicles/vr4.png');
   await screenshot(fleet, `${name}-car`);
+  const lamp = id => home.locator(`.light-tile[data-entity="light.lamp_${id}"]`);
+  await text(lamp(0), 'Lamp 0');
+  await text(lamp(1), 'Lamp 1');
+  await poll(() => lamp(1).textContent(), s => !s.includes('Socket Lamp 1'), 'Explicit light name omits device prefix');
   await screenshot(home.locator('.lights-section'), `${name}-lights`);
   const headings = await home.locator('.light-group h3').allTextContents();
   assert.deepEqual(headings, ['Living room', 'Kitchen', 'Garage']);
