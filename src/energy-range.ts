@@ -3,7 +3,7 @@
  * Days are local midnights; stepping uses the calendar (Date.setDate), so clock changes
  * (23- and 25-hour days) never shift a day.
  */
-export type Point = { start: number; change: number };
+export type Point = { start: number; change: number; devices?: Record<string, number> };
 export type Band = 'night' | 'day' | 'peak';
 export type View = 'day' | 'week' | 'month';
 export const VIEW_DAYS: Record<View, number> = { day: 1, week: 7, month: 30 };

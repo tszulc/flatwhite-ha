@@ -181,7 +181,8 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     this.nodes.flowHost = el('div', 'flow-host');
     const gridLabel = el('h3', 'grid-label', 'Grid import'); this.nodes.gridLabel=gridLabel;
     this.nodes.coverage = el('p', 'coverage');
-    card.append(head, controls, this.nodes.flowHost, gridLabel, summary, hours, range, this.nodes.empty, this.nodes.coverage);
+    this.nodes.deviceLegend = el('div', 'bands device-legend'); this.nodes.deviceLegend.hidden = true;
+    card.append(head, controls, this.nodes.flowHost, gridLabel, summary, hours, range, this.nodes.deviceLegend, this.nodes.empty, this.nodes.coverage);
     // A tap anywhere outside the bars clears the reading.
     card.addEventListener('click', e => {
       if (this.selected === undefined) return;
@@ -204,13 +205,18 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     const ids = [...new Set(id === this.config.statistic && this.config.statistics?.length ? this.config.statistics : [id])];
     const res = await this.data!.callWS!({ type: 'recorder/statistics_during_period', start_time: new Date(from).toISOString(), end_time: new Date(to).toISOString(), statistic_ids: ids, period, types: ['change'], units: { energy: 'kWh' } });
     if (this.config.statistics?.length && id === this.config.statistic) {
-      const totals = new Map<number, number>();
+      const totals = new Map<number, Point>();
       for (const source of ids) for (const p of res?.[source] || []) {
         const start = typeof p.start === 'number' ? p.start : Date.parse(p.start);
         const change = typeof p.change === 'number' ? p.change : NaN;
-        if (Number.isFinite(start) && Number.isFinite(change) && change >= 0) totals.set(start, (totals.get(start) || 0) + change);
+        if (Number.isFinite(start) && Number.isFinite(change) && change >= 0) {
+          const point: Point = totals.get(start) ?? { start, change: 0, devices: {} };
+          point.change += change;
+          point.devices![source] = (point.devices![source] ?? 0) + change;
+          totals.set(start, point);
+        }
       }
-      return [...totals].sort(([a], [b]) => a - b).map(([start, change]) => ({ start, change }));
+      return [...totals.values()].sort((a, b) => a.start - b.start);
     }
     return (res?.[id] || []).filter((p: any) => p.change !== null && p.change !== undefined && Number.isFinite(Number(p.change))).map((p: any) => ({ start: typeof p.start === 'number' ? p.start : Date.parse(p.start), change: Number(p.change) }));
   }
@@ -307,7 +313,15 @@ export class FlatwhiteEnergyCard extends HTMLElement {
       setAttr(b, 'aria-pressed', String(on));
       if (on) text = b.getAttribute('aria-label') || '';
     }
-    setText(n.readout, text || (bars === n.rangeBars ? 'Tap a day for details; tap again to see its hours' : 'Tap an hour for details'));
+    const hint = bars === n.rangeBars ? 'Tap a day for details; tap again to see its hours' : 'Tap an hour for details';
+    const labels = [hint, ...Array.from(bars.children, b => b.getAttribute('aria-label') || '')];
+    // Overlapping invisible readouts reserve the tallest wrapped detail at any card width.
+    setChildren(n.readout, JSON.stringify(labels), () => [el('span', 'readout-value'), ...labels.map(label => {
+      const size = el('span', 'readout-size', label);
+      size.setAttribute('aria-hidden', 'true');
+      return size;
+    })]);
+    setText(n.readout.firstElementChild!, text || hint);
     n.readout.classList.toggle('hint', !text);
   }
 
@@ -371,7 +385,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     const cost = cached.cost.filter(p => inWindow.has(startOfDay(p.start))).reduce((t, p) => t + p.change, 0);
     n.cost.hidden = !this.config.cost || !cost;
     if (!n.cost.hidden) setText(n.cost, this.money(cost));
-    this.renderBands(sum.bands, sum.total, fmt);
+    this.renderBands(sum.bands, sum.total, fmt, cached.hourly.filter(p => inWindow.has(startOfDay(p.start))));
 
     // The bars.
     const top = Math.max(0.0001, ...sum.days.map(d => d.total));
@@ -394,7 +408,8 @@ export class FlatwhiteEnergyCard extends HTMLElement {
       const b = n.rangeBars.children[i] as HTMLElement;
       const [stack, tag] = Array.from(b.children) as HTMLElement[];
       setAttr(b, 'data-day', String(d.day));
-      const split = this.config.bands === false || !d.total ? '' : ` · night ${fmt(d.bands.night)} · day ${fmt(d.bands.day)} · peak ${fmt(d.bands.peak)}`;
+      const deviceValues = this.deviceValues(cached.hourly.filter(p => startOfDay(p.start) === d.day));
+      const split = this.config.statistics?.length ? this.deviceReadout(deviceValues, fmt, unit!) : this.config.bands === false || !d.total ? '' : ` · night ${fmt(d.bands.night)} · day ${fmt(d.bands.day)} · peak ${fmt(d.bands.peak)}`;
       const text = `${long.format(d.day)} · ${d.hasData ? `${fmt(d.total)} ${unit}${split}` : 'no reading'}`;
       setAttr(b, 'title', text);
       setAttr(b, 'aria-label', text);
@@ -406,11 +421,15 @@ export class FlatwhiteEnergyCard extends HTMLElement {
       if (!d.hasData) return;
       const h = `${Math.max(3, (d.total / top) * 100)}%`;
       setStyleProp(stack, '--h', h);
-      (['night', 'day', 'peak'] as Band[]).forEach((band, k) => {
-        const seg = stack.children[k] as HTMLElement;
-        seg.toggleAttribute('hidden', !d.bands[band]);
-        if (d.bands[band]) setStyleProp(seg, 'flex-grow', String(d.bands[band] / d.total));
-      });
+      if (this.config.statistics?.length) this.deviceStack(stack, deviceValues);
+      else {
+        setChildren(stack, 'rate bands', () => ['night', 'day', 'peak'].map(band => el('span', `seg ${band}`)));
+        (['night', 'day', 'peak'] as Band[]).forEach((band, k) => {
+          const seg = stack.children[k] as HTMLElement;
+          seg.toggleAttribute('hidden', !d.bands[band]);
+          if (d.bands[band]) setStyleProp(seg, 'flex-grow', String(d.bands[band] / d.total));
+        });
+      }
       if (peak) { setText(tag, fmt(d.total)); setStyleProp(tag, '--h', h); }
     });
     setStyleProp(n.avg, '--h', `${(sum.average / top) * 100}%`);
@@ -421,9 +440,53 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     setChildren(n.rangeLabels, JSON.stringify(labels), () => labels.map(t => el('span', '', t)));
   }
 
+  private deviceIds() { return [...new Set(this.config.statistics ?? [])]; }
+  private deviceName(id: string) {
+    const deviceId = this.data?.entities?.[id]?.device_id;
+    const device = deviceId ? this.data?.devices?.[deviceId] : undefined;
+    if (device?.name_by_user || device?.name) return device.name_by_user || device.name;
+    const name = this.config.sources?.devices.find(d => d.statistic === id)?.name;
+    const label = name && name !== id ? name : this.data?.states[id]?.attributes.friendly_name || id;
+    return label.replace(/\s*\[k?Wh\]$/i, '').replace(/\s+(?:electric consumption|energy consumption|total energy|energy)$/i, '').trim() || label;
+  }
+  private deviceColor(index: number) { return `hsl(${[215, 42, 8, 165, 280, 330][index % 6]} 65% 60%)`; }
+  private deviceValues(points: Point[]) {
+    const values: Record<string, number> = {};
+    for (const point of points) for (const [id, value] of Object.entries(point.devices ?? {})) values[id] = (values[id] ?? 0) + value;
+    return values;
+  }
+  private deviceReadout(values: Record<string, number>, fmt: (v: number) => string, unit: string) {
+    return this.deviceIds().filter(id => values[id] > 0).map(id => `\n${this.deviceName(id)}: ${fmt(values[id])} ${unit}`).join('');
+  }
+  private deviceStack(stack: HTMLElement, values: Record<string, number>) {
+    const ids = this.deviceIds();
+    const total = ids.reduce((sum, id) => sum + (values[id] ?? 0), 0);
+    setChildren(stack, JSON.stringify(ids), () => ids.map(() => el('span', 'seg device')));
+    ids.forEach((id, i) => {
+      const seg = stack.children[i] as HTMLElement;
+      seg.hidden = !values[id];
+      setStyleProp(seg, 'flex-grow', String(total ? (values[id] ?? 0) / total : 0));
+      setStyleProp(seg, 'background', this.deviceColor(i));
+    });
+  }
+
   /** Night / Day / Peak chips; with a share of the total for a week or month. */
-  private renderBands(bands: Record<Band, number>, total: number, fmt: (v: number, digits?: number) => string) {
+  private renderBands(bands: Record<Band, number>, total: number, fmt: (v: number, digits?: number) => string, points: Point[] = []) {
     const n = this.nodes;
+    if (this.config.statistics?.length) {
+      n.bands.hidden = true;
+      const legend = n.deviceLegend;
+      legend.hidden = false;
+      const values = this.deviceValues(points);
+      setChildren(legend, JSON.stringify([values, this.deviceIds().map(id => this.deviceName(id)), n.unit.textContent]), () => this.deviceIds().map((id, i) => {
+        const chip = el('span', 'band device');
+        const swatch = el('span', 'swatch'); swatch.style.background = this.deviceColor(i);
+        chip.append(swatch, el('span', 'band-name', this.deviceName(id)), el('span', 'band-value', values[id] === undefined ? 'No reading' : `${fmt(values[id])} ${n.unit.textContent}`));
+        return chip;
+      }));
+      return;
+    }
+    n.deviceLegend.hidden = true;
     n.bands.hidden = this.config.bands === false || !total;
     if (n.bands.hidden) return;
     const share = this.view !== 'day';
@@ -458,7 +521,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     this.heldHeight = n.card.offsetHeight;
     const anchor = anchorDay(this.hourly, this.daily, !!this.config.statistics?.length);
     const sources = this.config.sources ?? (this.config.statistics?.length ? energyFromPreferences({ device_consumption: [...new Set(this.config.statistics)].map(stat_consumption => ({ stat_consumption })) })?.sources : undefined);
-    const enhanced = !!this.config.flow || !!(sources && (sources.solar.length || sources.discharge.length || sources.charge.length || sources.export.length || sources.devices.length));
+    const enhanced = !this.config.statistics?.length && (!!this.config.flow || !!(sources && (sources.solar.length || sources.discharge.length || sources.charge.length || sources.export.length || sources.devices.length)));
     n.flowHost.hidden = !enhanced;
     if (enhanced && this.data) {
       if (!this.flowView) { this.flowView = new EnergyFlow(); n.flowHost.append(this.flowView.element); }
@@ -534,12 +597,15 @@ export class FlatwhiteEnergyCard extends HTMLElement {
       setAttr(bar, 'class', `bar ${band}${Number.isNaN(v) ? ' missing' : ''}`);
       if (!Number.isNaN(v)) sums[band] += v;
       setStyleProp(bar, '--h', `${Number.isNaN(v) ? 0 : Math.max(3, (v / peakHour) * 100)}%`);
-      const text = `${String(hour).padStart(2, '0')}:00 · ${Number.isNaN(v) ? 'no reading' : fmt(v, 2) + ' ' + unit}`;
+      const deviceValues = this.deviceValues(hours.filter(p => new Date(p.start).getHours() === hour));
+      if (this.config.statistics?.length) this.deviceStack(bar, deviceValues);
+      else bar.replaceChildren();
+      const text = `${String(hour).padStart(2, '0')}:00 · ${Number.isNaN(v) ? 'no reading' : fmt(v, 2) + ' ' + unit}${this.config.statistics?.length ? this.deviceReadout(deviceValues, fmt, unit!) : ''}`;
       setAttr(col, 'title', text);
       setAttr(col, 'aria-label', text);
     });
     setAttr(n.hourBars, 'aria-label', `Busiest hour ${String(perHour.indexOf(peakHour)).padStart(2, '0')}:00`);
-    this.renderBands(sums, hours.length ? dayTotal : 0, fmt);
+    this.renderBands(sums, hours.length ? dayTotal : 0, fmt, hours);
     this.showSelection(n.hours, n.hourBars);
 
     // Month so far against the same days last month.
