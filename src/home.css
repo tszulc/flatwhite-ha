@@ -523,6 +523,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 /* Door sensor on a light tile (e.g. a wardrobe whose light follows its door). */
 .door-chip { align-self: flex-start; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
 .door-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; }
+.lock-tile .door-chip { border: 0; padding: 0; background: none; font-family: inherit; cursor: pointer; }
 .door-chip.open { color: #c46f00; }
 .door-chip.open::before { background: #ff9f0a; opacity: 1; box-shadow: 0 0 0 3px rgba(255, 159, 10, .2); }
 /* Lights grouped by room (lights_grouping: room). */
