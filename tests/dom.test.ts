@@ -837,6 +837,8 @@ describe('Lights grouped by room', async () => {
 
 describe('Room device sections', async () => {
   const { FlatwhiteHomeCard } = await import('../src/home');
+  const { FlatwhiteNetworkCard } = await import('../src/network');
+  define(FlatwhiteNetworkCard, 'flatwhite-network-card');
   const { discover } = await import('../src/discover');
   const makeHass = () => ({
     states: Object.fromEntries([
@@ -859,6 +861,23 @@ describe('Room device sections', async () => {
     expect(discover(hass, ['switch.water_bowl_powerswitch']).water_bowl).toBeUndefined();
     hass.entities['switch.water_bowl_powerswitch'] = { device_id: 'bowl', hidden: true } as any;
     expect(discover(hass).water_bowl).toBeUndefined();
+  });
+  test('Bar groups its network card in a Network section; overview keeps the card ungrouped', async () => {
+    const card = mount<any>(FlatwhiteHomeCard);
+    card.setConfig({ discover: false, rooms: [{ id: 'bar', name: 'Bar' }], placement: { network: 'bar' }, network: { connected_devices: 'sensor.router_clients' } });
+    document.body.append(card);
+    card.hass = makeHass();
+    await settle();
+    const root = card.shadowRoot as ShadowRoot;
+    const open = (name: string) => [...root.querySelectorAll<HTMLButtonElement>('.nav-item')].find(n => n.textContent?.includes(name))!.click();
+    open('Bar');
+    const section = root.querySelector('.room-section')!;
+    expect(section.querySelector('.section-heading h2')?.textContent).toBe('Network');
+    expect(section.querySelector('flatwhite-network-card')).not.toBeNull();
+    expect(root.querySelector('.bento > flatwhite-network-card')).toBeNull();
+    open('Overview');
+    expect(root.querySelector('.room-section')).toBeNull();
+    expect(root.querySelector('.bento > flatwhite-network-card')).not.toBeNull();
   });
   test('room lights precede device sections; bowl toggles without changing the light count', async () => {
     const hass = makeHass();
