@@ -29,6 +29,11 @@ if (params.has('humidifier')) {
   add('humidifier.master_bedroom_master_bedroom_humidifier', 'on', { friendly_name: 'Master bedroom humidifier', current_humidity: 41, humidity: 50, min_humidity: 30, max_humidity: 80, supported_features: 1, available_modes: ['auto', 'sleep'], mode: 'auto', action: 'humidifying' }, { area_id: 'master_bedroom', device_id: 'humidifier' });
 }
 for (let i = 0; i < 8; i++) add(`light.lamp_${i}`, i % 2 ? 'off' : 'on', { friendly_name: `Lamp ${i}`, brightness: 180, supported_color_modes: ['brightness'] }, { platform: 'hue', area_id: ['living', 'kitchen', 'garage'][i % 3] });
+// HA's display registry exposes default names and overrides in the same field.
+entities['light.lamp_0'].name = 'Light';
+states['light.lamp_0'].attributes.friendly_name = 'Living room Lamp 0';
+entities['light.lamp_1'].name = 'Lamp 1';
+states['light.lamp_1'].attributes.friendly_name = 'Socket Lamp 1';
 for (let i = 0; i < 2; i++) add(`media_player.tv_${i}`, 'off', { friendly_name: `TV ${i}`, device_class: 'tv', supported_features: 0 }, { platform: 'test', area_id: 'living' });
 for (let i = 0; i < 40; i++) add(`sensor.unrelated_${i}`, '0');
 if (params.get('extra') === '1') {
@@ -89,6 +94,10 @@ if (params.has('device')) config.car = { device: params.get('device') };
 const hass = {
   states, entities, devices, areas, floors: {}, user: { name: 'Sam' }, locale: { language: 'en-IE' }, themes: { darkMode: params.has('dark') }, connection: { connected: true },
   async callWS(request) {
+    if(request.type==='config/entity_registry/get_entries') return {
+      'light.lamp_0': {name:null,original_name:'Light'},
+      'light.lamp_1': {name:'Lamp 1',original_name:'Light'},
+    };
     if(request.type==='energy/get_prefs') return params.has('energy') ? energyPrefs : {};
     if(request.type==='recorder/statistics_during_period') {
       statisticRequests.push(request);

@@ -57,16 +57,28 @@ const ROOM_ICONS:[RegExp,string][]=[
 const LIGHT_ICONS:[RegExp,string][]=[[/strip|led|tape/i,'mdi:led-strip-variant'],[/ceiling|pendant|chandelier/i,'mdi:ceiling-light-outline'],[/desk/i,'mdi:desk-lamp'],[/floor/i,'mdi:floor-lamp-outline'],[/lamp/i,'mdi:lamp-outline'],[/spot/i,'mdi:light-recessed'],[/wall|sconce/i,'mdi:wall-sconce-flat-outline'],[/bulb/i,'mdi:lightbulb-outline']];
 const pick=(rules:[RegExp,string][],text:string,fallback:string)=>rules.find(([re])=>re.test(text))?.[1]??fallback;
 
-let cache:{key:unknown[];exclude:string;car?:string;result:Discovered}|undefined;
-
-export function discover(hass:Hass,exclude:string[]=[],car?:CarSelection):Discovered{
-  const key=[hass.entities,hass.devices,hass.areas,hass.floors,Object.keys(hass.states).length];
-  const ex=exclude.join('|');
-  if(cache&&cache.exclude===ex&&cache.car===car?.device&&cache.key.every((k,i)=>k===key[i]))return cache.result;
-  const result=run(hass,new Set(exclude),car);cache={key,exclude:ex,car:car?.device,result};return result;
+/** The compact registry name mixes integration defaults with user overrides. */
+export async function fetchLightNameOverrides(hass:Hass):Promise<ReadonlyMap<string,string>>{
+  const ids=Object.keys(hass.entities||{}).filter(id=>id.startsWith('light.')&&hass.entities?.[id]?.name);
+  const names=new Map<string,string>();
+  if(!ids.length||!hass.callWS)return names;
+  try{
+    const entries=await hass.callWS({type:'config/entity_registry/get_entries',entity_ids:ids}) as Record<string,{name:string|null}|null>;
+    for(const id of ids){const name=entries?.[id]?.name;if(typeof name==='string'&&name.trim())names.set(id,name);}
+  }catch{/* Keep friendly names if the full registry is unavailable. */}
+  return names;
 }
 
-function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
+let cache:{key:unknown[];exclude:string;car?:string;result:Discovered}|undefined;
+
+export function discover(hass:Hass,exclude:string[]=[],car?:CarSelection,lightNames?:ReadonlyMap<string,string>):Discovered{
+  const key=[hass.entities,hass.devices,hass.areas,hass.floors,Object.keys(hass.states).length,lightNames];
+  const ex=exclude.join('|');
+  if(cache&&cache.exclude===ex&&cache.car===car?.device&&cache.key.every((k,i)=>k===key[i]))return cache.result;
+  const result=run(hass,new Set(exclude),car,lightNames);cache={key,exclude:ex,car:car?.device,result};return result;
+}
+
+function run(hass:Hass,exclude:Set<string>,car?:CarSelection,lightNames?:ReadonlyMap<string,string>):Discovered{
   const reg=hass.entities||{},devices=hass.devices||{},areas=hass.areas||{},floors=hass.floors||{};
   const ids=Object.keys(hass.states).filter(id=>!exclude.has(id));
   /** Entities a person would recognise: not hidden, not diagnostic or config. */
@@ -98,7 +110,7 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection):Discovered{
 
   // Lights: every visible light in an area. Light groups are skipped: their members are already here.
   const lights:Light[]=[];
-  for(const id of ids){if(!id.startsWith('light.')||!visible(id)||onCamera(id))continue;const e=hass.states[id];if(Array.isArray(e.attributes.entity_id)||e.attributes.is_hue_group)continue;const room=areaOf(id);if(!room)continue;const name=reg[id]?.name||shortName(id,room);lights.push({entity:id,name,room,icon:reg[id]?.icon||e.attributes.icon||pick(LIGHT_ICONS,name,'mdi:lightbulb-outline')});}
+  for(const id of ids){if(!id.startsWith('light.')||!visible(id)||onCamera(id))continue;const e=hass.states[id];if(Array.isArray(e.attributes.entity_id)||e.attributes.is_hue_group)continue;const room=areaOf(id);if(!room)continue;const name=lightNames?.get(id)||shortName(id,room);lights.push({entity:id,name,room,icon:reg[id]?.icon||e.attributes.icon||pick(LIGHT_ICONS,name,'mdi:lightbulb-outline')});}
   if(lights.length)out.lights=lights;
 
   const locks=ids.filter(id=>id.startsWith('lock.')&&visible(id)&&!exclude.has(reg[id]?.area_id||device(id)?.area_id||'')).map(entity=>({entity,name:friendly(entity),room:areaOf(entity)}));

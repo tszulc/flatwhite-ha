@@ -2,10 +2,10 @@ import {afterAll,describe,expect,test} from 'bun:test';
 import {GlobalRegistrator} from '@happy-dom/global-registrator';
 GlobalRegistrator.register({url:'http://localhost/'});
 afterAll(()=>GlobalRegistrator.unregister());
-const {discover}=await import('../src/discover');
+const {discover,fetchLightNameOverrides}=await import('../src/discover');
 
 describe('room sensor and thermostat discovery',()=>{
-  test('lights prefer explicit names over device-prefixed friendly names',()=>{
+  test('lights prefer confirmed overrides over device-prefixed friendly names',async()=>{
     const names=['Xmas House Lights','Yard Xmas Lights'];
     const ids=['light.house','light.yard'];
     const hass={
@@ -13,8 +13,35 @@ describe('room sensor and thermostat discovery',()=>{
       entities:Object.fromEntries(ids.map((id,i)=>[id,{area_id:'front_yard',name:names[i]}])),
       areas:{front_yard:{area_id:'front_yard',name:'Frontyard'}},callService:async()=>undefined,
     };
-    expect(discover(hass).lights?.map(l=>l.name)).toEqual(names);
+    const callWS=async(message:Record<string,unknown>)=>{
+      expect(message).toEqual({type:'config/entity_registry/get_entries',entity_ids:ids});
+      return {'light.house':{name:names[0]},'light.yard':{name:names[1]}};
+    };
+    const initial=discover(hass).lights?.map(l=>l.name);
+    expect(initial).toEqual(['Socket 1 Xmas House Lights','Socket 2 Yard Xmas Lights']);
+    const overrides=await fetchLightNameOverrides({...hass,callWS});
+    expect(discover(hass,[],undefined,overrides).lights?.map(l=>l.name)).toEqual(names);
+    const unavailable=await fetchLightNameOverrides({...hass,callWS:async()=>{throw new Error('unavailable');}});
+    expect(discover(hass,[],undefined,unavailable).lights?.map(l=>l.name)).toEqual(initial);
     expect(discover({...hass,entities:{'light.house':{area_id:'front_yard'},'light.yard':{area_id:'front_yard',name:''}}}).lights?.map(l=>l.name)).toEqual(['Socket 1 Xmas House Lights','Socket 2 Yard Xmas Lights']);
+  });
+  test('keeps ordinary lights with an integration default distinct and preserves their icons',async()=>{
+    const hass={
+      states:{
+        'light.chandelier':{entity_id:'light.chandelier',state:'off',attributes:{friendly_name:'Dining Room Chandelier Light'}},
+        'light.floor_lamp':{entity_id:'light.floor_lamp',state:'off',attributes:{friendly_name:'Dining Room Floor Lamp'}},
+      },
+      entities:{'light.chandelier':{area_id:'dining',name:'Light'},'light.floor_lamp':{area_id:'dining',name:'Light'}},
+      areas:{dining:{area_id:'dining',name:'Dining Room'}},callService:async()=>undefined,
+    };
+    const overrides=await fetchLightNameOverrides({...hass,callWS:async()=>({
+      'light.chandelier':{name:null,original_name:'Light'},
+      'light.floor_lamp':{name:'',original_name:'Light'},
+    })});
+    expect(discover(hass,[],undefined,overrides).lights?.map(({name,icon})=>({name,icon}))).toEqual([
+      {name:'Chandelier Light',icon:'mdi:ceiling-light-outline'},
+      {name:'Floor Lamp',icon:'mdi:floor-lamp-outline'},
+    ]);
   });
   const makeHass=()=>({
     states:Object.fromEntries([
