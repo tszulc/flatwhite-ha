@@ -5,6 +5,17 @@ afterAll(()=>GlobalRegistrator.unregister());
 const {discover}=await import('../src/discover');
 
 describe('room sensor and thermostat discovery',()=>{
+  test('lights prefer explicit names over device-prefixed friendly names',()=>{
+    const names=['Xmas House Lights','Yard Xmas Lights'];
+    const ids=['light.house','light.yard'];
+    const hass={
+      states:Object.fromEntries(ids.map((id,i)=>[id,{entity_id:id,state:'off',attributes:{friendly_name:`Socket ${i+1} ${names[i]}`}}])),
+      entities:Object.fromEntries(ids.map((id,i)=>[id,{area_id:'front_yard',name:names[i]}])),
+      areas:{front_yard:{area_id:'front_yard',name:'Frontyard'}},callService:async()=>undefined,
+    };
+    expect(discover(hass).lights?.map(l=>l.name)).toEqual(names);
+    expect(discover({...hass,entities:{'light.house':{area_id:'front_yard'},'light.yard':{area_id:'front_yard',name:''}}}).lights?.map(l=>l.name)).toEqual(['Socket 1 Xmas House Lights','Socket 2 Yard Xmas Lights']);
+  });
   const makeHass=()=>({
     states:Object.fromEntries([
       ['climate.home','heat',{}],
