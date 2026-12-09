@@ -876,27 +876,27 @@ describe('Room device sections', async () => {
     const root = card.shadowRoot as ShadowRoot;
     [...root.querySelectorAll<HTMLButtonElement>('.nav-item')].find(n => n.textContent?.includes('Back Entry'))!.click();
     const tile = root.querySelector('.lock-tile')!;
-    const door = tile.querySelector<HTMLButtonElement>('.door-chip')!;
+    const door = tile.querySelector<HTMLButtonElement>('.lock-door-state')!;
     expect(tile.textContent).toContain('Locked');
-    expect(door.textContent).toBe('Door closed');
+    expect(tile.querySelector('.tile-top .device-state')!.textContent).toBe('Closed ⋅ Locked');
     expect(root.querySelector('.contacts-card')!.textContent).toContain('Window');
     expect(root.querySelector('.contacts-card')!.textContent).not.toContain('Halo Select');
     let shown = ''; card.addEventListener('hass-more-info', (e: any) => { shown = e.detail.entityId; });
     door.click(); expect(shown).toBe('binary_sensor.halo_door');
     tile.querySelector<HTMLButtonElement>('.power-toggle')!.click(); expect(shown).toBe('lock.halo_select');
     hass.states['binary_sensor.halo_door'].state = 'on'; card.hass = again(hass);
-    expect(door.textContent).toBe('Door open'); expect(door.classList.contains('open')).toBe(true);
+    expect(tile.querySelector('.device-state')!.textContent).toBe('Open ⋅ Locked'); expect(door.classList.contains('open')).toBe(true);
     hass.states['binary_sensor.halo_door'].state = 'unavailable'; card.hass = again(hass);
-    expect(door.textContent).toBe('Door unavailable'); expect(door.classList.contains('open')).toBe(false);
+    expect(door.textContent).toBe('Unavailable'); expect(door.classList.contains('open')).toBe(false);
     hass.connection.connected = false; card.hass = again(hass);
-    expect(tile.querySelector('.device-state')!.textContent).toBe('Unavailable');
-    expect(door.textContent).toBe('Door unavailable');
+    expect(tile.querySelector('.device-state')!.textContent).toBe('Unavailable ⋅ Unavailable');
+    expect(door.textContent).toBe('Unavailable');
     hass.connection.connected = true;
     delete hass.states['binary_sensor.window']; card.hass = again(hass);
     expect(root.querySelector('.contacts-card')).toBeNull();
     // Without registry evidence, the contact stays independently visible.
     (hass.entities as any)['binary_sensor.halo_door'] = { area_id: 'back_entry' }; card.hass = again(hass);
-    expect(root.querySelector('.lock-tile .door-chip')).toBeNull();
+    expect(root.querySelector('.lock-tile .lock-door-state')).toBeNull();
     expect(root.querySelector('.contacts-card')!.textContent).toContain('Halo Select');
   });
   test('room lights precede device sections; bowl toggles without changing the light count', async () => {
