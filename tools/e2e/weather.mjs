@@ -68,6 +68,58 @@ try {
       }, state);
       assert.equal(await home.locator('.weather-compact ha-icon').getAttribute('icon'), state === 'below_horizon' ? 'mdi:weather-night-partly-cloudy' : 'mdi:weather-partly-cloudy');
     }
+    await home.evaluate(home => {
+      const base = window.weatherFixture;
+      window.alertRequests = 0;
+      const titles = { warnings: 'Freezing rain warning', watches: 'Winter storm watch', advisories: 'Weather advisory' };
+      const states = { ...base.states };
+      const entities = { ...base.entities, 'weather.london_forecast': { ...base.entities['weather.london_forecast'], platform: 'environment_canada', config_entry_id: 'london-entry' } };
+      for (const [key, title] of Object.entries(titles)) {
+        const id = `sensor.london_${key}`;
+        states[id] = { entity_id: id, state: '1', attributes: { alert_1: title, alert_time_1: '2026-12-10T14:30:00Z' } };
+        entities[id] = { device_id: 'london', translation_key: key };
+      }
+      window.alertFixture = { ...base, states, entities, themes: { darkMode: true }, callWS: async message => {
+        if (message.domain !== 'environment_canada') return base.callWS(message);
+        window.alertRequests++;
+        if (message.service_data.config_entry_id !== 'london-entry') throw new Error('Wrong alert location');
+        return { response: {
+          warnings: [{ title: titles.warnings, text: 'Freezing rain is possible overnight. Surfaces may become icy. Allow extra time for travel.', area: 'London', expiry_time: '2026-12-11T12:00:00Z', url: 'https://weather.gc.ca/warnings/' }],
+          watches: [{ title: titles.watches, text: 'Conditions are favourable for a winter storm.' }], advisories: [{ title: titles.advisories }],
+        } };
+      } };
+      home.hass = window.alertFixture;
+    });
+    await home.getByRole('button', { name: 'Overview', exact: true }).click();
+    await home.locator('.dock').evaluate(dock => { dock.style.visibility = 'hidden'; });
+    const alertsCard = home.locator('flatwhite-weather-card');
+    const panel = alertsCard.locator('.alerts');
+    await panel.waitFor({ state: 'visible' });
+    assert.equal(await alertsCard.locator('.alert-heading').textContent(), 'Freezing rain warning');
+    assert.equal(await alertsCard.locator('.alert-counts').textContent(), '1 warning · 1 watch · 1 advisory');
+    assert.equal(await page.evaluate(() => window.alertRequests), 0);
+    await alertsCard.screenshot({ path: `${output}/alerts-collapsed-${width}.png`, animations: 'disabled' });
+    await alertsCard.locator('.alert-summary').press('Enter');
+    await alertsCard.locator('.alert-message').first().waitFor();
+    assert.equal(await alertsCard.locator('.alert-item').count(), 3);
+    assert.equal(await page.evaluate(() => window.alertRequests), 1);
+    assert.equal(await alertsCard.evaluate(card => {
+      const root = card.shadowRoot;
+      return root.querySelector('.hours').getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom + 1;
+    }), true, 'Expanded alerts do not push the hours outside the card');
+    await alertsCard.locator('.alert-summary').evaluate(summary => summary.blur());
+    await alertsCard.screenshot({ path: `${output}/alerts-expanded-${width}.png`, animations: 'disabled' });
+    if (width === 1280) {
+      await home.evaluate(home => { home.hass = { ...window.alertFixture, themes: { darkMode: false } }; });
+      assert.equal(await alertsCard.locator('.alert-summary ha-icon').first().evaluate(icon => getComputedStyle(icon).color), 'rgb(151, 88, 0)');
+      await alertsCard.screenshot({ path: `${output}/alerts-light-${width}.png`, animations: 'disabled' });
+    }
+    await home.evaluate(home => {
+      const states = { ...window.alertFixture.states };
+      for (const key of ['warnings', 'watches', 'advisories']) states[`sensor.london_${key}`] = { ...states[`sensor.london_${key}`], state: '0' };
+      home.hass = { ...window.alertFixture, states };
+    });
+    assert.equal(await panel.isVisible(), false, 'Cleared alerts disappear');
     await page.evaluate(() => {
       document.body.replaceChildren();
       window.weatherRequests = 0;
@@ -91,7 +143,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('Weather: precipitation, UV, solar day/night icons, room navigation, and five-minute refresh passed at desktop and mobile widths.');
+  console.log('Weather: precipitation, feels-like/UV, solar icons, expandable alerts, room navigation, and five-minute refresh passed at desktop and mobile widths.');
 } finally {
   await browser.close();
   await server.close();

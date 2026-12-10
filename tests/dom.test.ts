@@ -319,6 +319,112 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     live.states['weather.home'].attributes.temperature = null;
     card.hass = again(live); expect(root.querySelector('[title="Feels like"]')).toBeNull();
   });
+
+  const withAlerts = (hass: any, callWS: any) => ({ ...hass, callWS, entities: {
+    'weather.home': { device_id: 'london', platform: 'environment_canada', config_entry_id: 'london-entry' },
+    ...Object.fromEntries(['warnings', 'watches', 'advisories', 'endings'].map(key => [`sensor.london_${key}`, { device_id: 'london', platform: 'environment_canada', translation_key: key }])),
+  }, states: { ...hass.states,
+    'sensor.london_warnings': { entity_id: 'sensor.london_warnings', state: '1', attributes: { alert_1: 'Freezing rain warning', alert_time_1: '2026-12-10T15:00:00Z' } },
+    'sensor.london_watches': { entity_id: 'sensor.london_watches', state: '1', attributes: { alert_1: 'Winter storm watch' } },
+    'sensor.london_advisories': { entity_id: 'sensor.london_advisories', state: '1', attributes: { alert_1: 'Weather advisory' } },
+    'sensor.london_endings': { entity_id: 'sensor.london_endings', state: '1', attributes: { alert_1: 'Ended warning' } },
+  } });
+
+  test('alert summary shows related active alerts, expands details on demand, and clears without stale warnings', async () => {
+    const { card, hass, root } = await setup();
+    const calls: any[] = [];
+    const live = withAlerts(hass, async (message: any) => {
+      calls.push(message);
+      return { response: { warnings: [{ title: 'Freezing rain warning', text: '<img src=x onerror=alert(1)> Ice possible overnight.', url: 'https://weather.gc.ca/warnings/example', area: 'London' }], watches: [{ title: 'Winter storm watch', url: 'javascript:alert(1)' }], advisories: [] } };
+    });
+    card.hass = live;
+    const panel = root.querySelector<HTMLDetailsElement>('.alerts')!;
+    expect(panel.hidden).toBe(false);
+    expect(root.querySelector('.alert-heading')?.textContent).toBe('Freezing rain warning');
+    expect(root.querySelector('.alert-counts')?.textContent).toBe('1 warning · 1 watch · 1 advisory');
+    expect(calls.length).toBe(0);
+    panel.open = true; panel.dispatchEvent(new Event('toggle')); await settle();
+    expect(calls.length).toBe(1);
+    expect(calls[0]).toMatchObject({ domain: 'environment_canada', service: 'get_alerts', service_data: { config_entry_id: 'london-entry' }, return_response: true });
+    expect(root.querySelectorAll('.alert-item').length).toBe(3);
+    expect(root.querySelector('.alert-message')?.textContent).toContain('<img src=x');
+    expect(root.querySelector('.alert-message img')).toBeNull();
+    expect(root.querySelectorAll('.alert-source').length).toBe(1);
+    expect(root.querySelector('.alert-source')?.getAttribute('href')).toBe('https://weather.gc.ca/warnings/example');
+    expect(domChanges(root, () => { card.hass = again(live); })).toBe(0);
+    expect(panel.open).toBe(true);
+    panel.open = false; panel.open = true; panel.dispatchEvent(new Event('toggle')); await settle();
+    expect(calls.length).toBe(1);
+    for (const key of ['warnings', 'watches', 'advisories']) live.states[`sensor.london_${key}`].state = '0';
+    card.hass = again(live);
+    expect(panel.hidden).toBe(true); expect(panel.open).toBe(false);
+  });
+
+  test('alert detail failures preserve sensor titles and support retry', async () => {
+    const { card, hass, root } = await setup();
+    let requests = 0;
+    card.hass = withAlerts(hass, async () => { if (++requests === 1) throw new Error('Offline'); return { response: { warnings: [{ title: 'Freezing rain warning', text: 'Details recovered.' }] } }; });
+    const panel = root.querySelector<HTMLDetailsElement>('.alerts')!;
+    panel.open = true; panel.dispatchEvent(new Event('toggle')); await settle();
+    expect(root.querySelector('.alert-heading')?.textContent).toBe('Freezing rain warning');
+    expect(root.querySelector('.alert-error')?.textContent).toContain('unavailable');
+    root.querySelector<HTMLButtonElement>('.alert-retry')!.click(); await settle();
+    expect(root.querySelector('.alert-message')?.textContent).toBe('Details recovered.');
+    expect(root.querySelector('.alert-error')).toBeNull();
+  });
+
+  test('unrelated, unavailable, disabled, and ended alerts do not produce active warnings', async () => {
+    const { card, hass, root } = await setup();
+    const live: any = withAlerts(hass, async () => { throw new Error('No request expected'); });
+    const panel = root.querySelector<HTMLDetailsElement>('.alerts')!;
+    for (const key of ['watches', 'advisories']) live.states[`sensor.london_${key}`].state = '0';
+    live.entities['sensor.london_warnings'].device_id = 'another-station';
+    card.hass = live; expect(panel.hidden).toBe(true);
+    live.entities['sensor.london_warnings'].device_id = 'london';
+    for (const state of ['unknown', 'unavailable', '0', '-1', '1.5']) {
+      live.states['sensor.london_warnings'].state = state;
+      card.hass = again(live); expect(panel.hidden).toBe(true);
+    }
+    live.states['sensor.london_warnings'].state = '1'; live.entities['sensor.london_warnings'].disabled_by = 'user';
+    card.hass = again(live); expect(panel.hidden).toBe(true);
+    live.entities['sensor.london_warnings'].disabled_by = null; live.states['sensor.london_warnings'].attributes = {};
+    card.hass = again(live); expect(root.querySelector('.alert-heading')?.textContent).toBe('1 warning');
+    live.states['sensor.london_warnings'].state = '0';
+    live.entities['sensor.london_statements'] = { device_id: 'london', translation_key: 'statements' };
+    live.states['sensor.london_statements'] = { entity_id: 'sensor.london_statements', state: '1', attributes: { alert_1: 'Special weather statement' } };
+    card.hass = again(live); expect(root.querySelector('.alert-heading')?.textContent).toBe('Special weather statement');
+  });
+
+  test('registry lookup targets the selected integration and late responses cannot restore changed or cleared alerts', async () => {
+    const { card, hass, root } = await setup();
+    const pending: ((value: any) => void)[] = [];
+    const calls: any[] = [];
+    const live = withAlerts(hass, async (message: any) => {
+      calls.push(message);
+      if (message.type === 'config/entity_registry/get') return { config_entry_id: 'registry-london-entry', platform: 'environment_canada' };
+      return new Promise(resolve => pending.push(resolve));
+    });
+    delete live.entities['weather.home'].config_entry_id;
+    card.hass = live;
+    const panel = root.querySelector<HTMLDetailsElement>('.alerts')!;
+    panel.open = true; panel.dispatchEvent(new Event('toggle')); await settle();
+    expect(calls[0]).toMatchObject({ type: 'config/entity_registry/get', entity_id: 'weather.home' });
+    expect(calls[1].service_data.config_entry_id).toBe('registry-london-entry');
+    live.states['sensor.london_warnings'].attributes.alert_1 = 'New warning';
+    card.hass = again(live); await settle();
+    pending[1]({ response: { warnings: [{ title: 'New warning', text: 'Current details.' }] } }); await settle();
+    pending[0]({ response: { warnings: [{ title: 'Freezing rain warning', text: 'Stale details.' }] } }); await settle();
+    expect(root.querySelector('.alert-heading')?.textContent).toBe('New warning');
+    expect(root.querySelector('.alert-message')?.textContent).toBe('Current details.');
+    live.states['sensor.london_warnings'].attributes.alert_1 = 'Cleared warning';
+    card.hass = again(live); await settle();
+    for (const key of ['warnings', 'watches', 'advisories']) live.states[`sensor.london_${key}`].state = '0';
+    card.hass = again(live);
+    pending[2]({ response: { warnings: [{ title: 'Cleared warning', text: 'Late details.' }] } }); await settle();
+    expect(panel.hidden).toBe(true); expect(root.querySelector('.alert-message')).toBeNull();
+    card.setConfig({ entity: 'weather.missing' });
+    expect(panel.hidden).toBe(true); expect(panel.open).toBe(false);
+  });
 });
 
 describe('Home card: an identical update changes no DOM node', async () => {

@@ -161,7 +161,7 @@ With no options at all, Flatwhite reads your Home Assistant setup:
 | Rooms | Your **areas** (in floor order when you use floors). Only areas with something to show get a page. |
 | Lights | Every light that has an area, named without the room ("Living room Sofa lamp" becomes "Sofa lamp"). Hidden lights and light groups are skipped. |
 | Listening and TV | Media players that have an area. One that reports itself as a TV gets the TV card. |
-| Weather | Your forecast (`weather.forecast_home`, or the first weather entity). |
+| Weather | Your forecast (`weather.forecast_home`, or the first weather entity). Environment Canada adds related feels-like/UV readings and expandable weather alerts. |
 | Coffee | The La Marzocco integration's main switch. |
 | Car | Tesla Fleet, Teslemetry or Tessie (any `sensor.…_battery_range`), or Stellantis Vehicles (matched by translation key, so any language). |
 | Robot vacuum | Your vacuum. |
