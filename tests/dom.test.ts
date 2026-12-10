@@ -267,12 +267,13 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     await settle();
     expect(root.querySelector('.rain')?.textContent).toBe('40%');
   });
-  test('a new temperature changes only the reading and the dot, not the rows', async () => {
+  test('a new temperature updates the reading, feels like and dot without replacing forecasts', async () => {
     const { card, root } = await setup();
-    const rows = Array.from(root.querySelectorAll('.day, .hour, .fact'));
+    const rows = Array.from(root.querySelectorAll('.day, .hour'));
     card.hass = makeHass(12.2);
     expect(root.querySelector('.temp')?.textContent).toBe('12°');
-    expect(same(root.querySelectorAll('.day, .hour, .fact'), rows)).toBe(true);
+    expect(root.querySelector('.fact')?.textContent).toBe('Feels like 12°C');
+    expect(same(root.querySelectorAll('.day, .hour'), rows)).toBe(true);
   });
   test('uses only a related UV sensor and follows its state changes', async () => {
     const { card, hass, root } = await setup();
@@ -293,6 +294,30 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     expect(uvText()).toBeUndefined();
     card.hass = { ...uvHass, states: { ...uvHass.states, 'weather.home': hass.states['weather.home'] } };
     expect(uvText()).toBe('UV 1');
+  });
+  test('feels like is the first pill and uses apparent temperature, wind chill, humidex, then actual temperature', async () => {
+    const { card, hass, root } = await setup();
+    const live: any = { ...hass, states: { ...hass.states,
+      'sensor.london_wind_chill': { entity_id: 'sensor.london_wind_chill', state: '-4.4', attributes: { unit_of_measurement: '°C' } },
+      'sensor.london_humidex': { entity_id: 'sensor.london_humidex', state: 'unknown', attributes: { unit_of_measurement: '°C' } },
+    }, entities: { 'weather.home': { device_id: 'london' }, 'sensor.london_wind_chill': { device_id: 'london', translation_key: 'wind_chill' }, 'sensor.london_humidex': { device_id: 'london', translation_key: 'humidex' } } };
+    const first = () => root.querySelector('.fact')?.textContent;
+    card.hass = live;
+    expect(first()).toBe('Feels like -4°C');
+    expect(domChanges(root, () => { card.hass = again(live); })).toBe(0);
+    live.states['sensor.london_wind_chill'].state = 'unknown'; live.states['sensor.london_humidex'].state = '36';
+    card.hass = again(live); expect(first()).toBe('Feels like 36°C');
+    live.states['sensor.london_humidex'].state = 'unavailable';
+    card.hass = again(live); expect(first()).toBe('Feels like 9°C');
+    live.states['weather.home'] = { ...hass.states['weather.home'], attributes: { ...hass.states['weather.home'].attributes, apparent_temperature: 0 } };
+    card.hass = again(live); expect(first()).toBe('Feels like 0°C');
+    live.states['weather.home'].attributes = { ...hass.states['weather.home'].attributes, temperature: 32, temperature_unit: '°F' };
+    live.states['sensor.london_wind_chill'].state = '-10';
+    card.hass = again(live); expect(first()).toBe('Feels like 14°F');
+    live.entities['sensor.london_wind_chill'].device_id = 'another-station';
+    card.hass = again(live); expect(first()).toBe('Feels like 32°F');
+    live.states['weather.home'].attributes.temperature = null;
+    card.hass = again(live); expect(root.querySelector('[title="Feels like"]')).toBeNull();
   });
 });
 

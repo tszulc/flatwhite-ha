@@ -12,6 +12,10 @@ export interface WeatherConfig { type?: string; entity: string; name?: string; }
 
 interface Forecast { datetime: string; condition?: string; temperature?: number; templow?: number; precipitation?: number; precipitation_probability?: number; wind_speed?: number; }
 
+function weatherNumber(value: unknown) {
+  return value != null && String(value).trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : undefined;
+}
+
 function precipitation(forecast: Forecast, hourly = false) {
   if (forecast.precipitation != null && Number.isFinite(forecast.precipitation)) {
     return { text: forecast.precipitation >= (hourly ? 0.2 : 0.5) ? (hourly ? forecast.precipitation.toFixed(1) : `${Math.round(forecast.precipitation)} mm`) : '', title: 'Precipitation amount' };
@@ -179,13 +183,25 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     if (!n.card || !e) return;
     const a = e.attributes;
     const device = this.data?.entities?.[this.config.entity]?.device_id;
-    const uvSensors = device ? Object.entries(this.data?.entities || {}).filter(([id, entry]) =>
-      id.startsWith('sensor.') && entry.device_id === device && !entry.disabled_by &&
-      (entry.translation_key === 'uv_index' || id.endsWith('_uv_index'))
-    ) : [];
-    const uv = a.uv_index ?? (uvSensors.length === 1 ? this.data?.states[uvSensors[0][0]]?.state : undefined);
+    const relatedSensor = (key: string) => {
+      const sensors = device ? Object.entries(this.data?.entities || {}).filter(([id, entry]) =>
+        id.startsWith('sensor.') && entry.device_id === device && !entry.disabled_by &&
+        (entry.translation_key === key || id.endsWith('_' + key))
+      ) : [];
+      return sensors.length === 1 ? this.data?.states[sensors[0][0]] : undefined;
+    };
+    const uv = a.uv_index ?? relatedSensor('uv_index')?.state;
     const validUV = uv != null && String(uv).trim() !== '' && Number.isFinite(Number(uv)) && Number(uv) >= 0;
     const unit = a.temperature_unit || '°C';
+    const sensorTemperature = (sensor?: Entity) => {
+      const value = weatherNumber(sensor?.state);
+      const from = sensor?.attributes.unit_of_measurement;
+      if (value === undefined || !from || from === unit) return value;
+      if (from === '°C' && unit === '°F') return value * 9 / 5 + 32;
+      if (from === '°F' && unit === '°C') return (value - 32) * 5 / 9;
+      return undefined;
+    };
+    const feelsLike = weatherNumber(a.apparent_temperature) ?? sensorTemperature(relatedSensor('wind_chill')) ?? sensorTemperature(relatedSensor('humidex')) ?? weatherNumber(a.temperature);
     const now = new Date();
     const sun = this.data?.states['sun.sun'];
     const cond = e.state;
@@ -197,10 +213,15 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     const today = this.daily[0];
     setText(n.range, today ? `H ${Math.round(today.temperature ?? 0)}°  L ${Math.round(today.templow ?? 0)}°` : '');
 
-    // Wind (arrow points where the wind blows to), humidity, UV. Rebuilt only when one of them changes.
-    const factsKey = JSON.stringify([a.wind_speed, a.wind_bearing, a.wind_speed_unit, a.humidity, validUV ? Number(uv) : null]);
+    // Feels like, wind (arrow points where it blows to), humidity, UV.
+    const factsKey = JSON.stringify([feelsLike, unit, a.wind_speed, a.wind_bearing, a.wind_speed_unit, a.humidity, validUV ? Number(uv) : null]);
     setChildren(n.facts, factsKey, () => {
       const facts: HTMLElement[] = [];
+      if (feelsLike !== undefined) {
+        const f = el('span', 'fact');
+        f.append(icon('mdi:thermometer'), el('span', '', `Feels like ${Math.round(feelsLike)}${unit}`));
+        f.title = 'Feels like'; facts.push(f);
+      }
       if (Number.isFinite(Number(a.wind_speed))) {
         const f = el('span', 'fact');
         const arrow = icon('mdi:navigation');

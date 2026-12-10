@@ -27,6 +27,7 @@ try {
           'sun.sun': { entity_id: 'sun.sun', state: 'above_horizon', attributes: { next_rising: '2026-12-11T12:45:00Z', next_setting: '2026-12-10T21:45:00Z' } },
           'weather.london_forecast': { entity_id: 'weather.london_forecast', state: 'fog', attributes: { temperature: -0.9, temperature_unit: '°C', wind_speed: 4, wind_bearing: 95, wind_speed_unit: 'km/h', humidity: 100 } },
           'sensor.london_uv_index': { entity_id: 'sensor.london_uv_index', state: '1', attributes: {} },
+          'sensor.london_wind_chill': { entity_id: 'sensor.london_wind_chill', state: '-3', attributes: { unit_of_measurement: '°C' } },
         };
         const daily = [
           ['partlycloudy', 7, -1, 0, 0], ['snowy-rainy', 4, -2, 3, 60], ['sunny', 6, 3, 0, 0],
@@ -34,13 +35,14 @@ try {
         ].map(([condition, temperature, templow, amount, chance], i) => ({ datetime: new Date(Date.UTC(2026, 11, 10 + i, 10)).toISOString(), condition, temperature, templow, ...(probability ? { precipitation_probability: chance } : { precipitation: amount }) }));
         const hourly = Array.from({ length: 10 }, (_, i) => ({ datetime: new Date(Date.UTC(2026, 11, 10, 15 + i)).toISOString(), condition: i < 4 ? 'sunny' : 'partlycloudy', temperature: [1, 3, 4, 6, 6, 7, 7, 6, 4, 3][i], ...(probability ? { precipitation_probability: i > 7 ? 10 : 0 } : { precipitation: 0 }) }));
         document.body.append(card);
-        card.hass = { states, entities: { 'weather.london_forecast': { device_id: 'london' }, 'sensor.london_uv_index': { device_id: 'london', translation_key: 'uv_index' } }, locale: { language: 'en-CA' }, callService: async () => {}, callWS: async message => ({ response: { 'weather.london_forecast': { forecast: message.service_data.type === 'daily' ? daily : hourly } } }) };
+        card.hass = { states, entities: { 'weather.london_forecast': { device_id: 'london' }, 'sensor.london_uv_index': { device_id: 'london', translation_key: 'uv_index' }, 'sensor.london_wind_chill': { device_id: 'london', translation_key: 'wind_chill' } }, locale: { language: 'en-CA' }, callService: async () => {}, callWS: async message => ({ response: { 'weather.london_forecast': { forecast: message.service_data.type === 'daily' ? daily : hourly } } }) };
         window.weatherFixture = card.hass;
       }, probability);
       const card = page.locator('flatwhite-weather-card');
       await card.locator('.day').first().waitFor();
       assert.equal(await card.locator('.day').nth(1).locator('.drain').textContent(), probability ? '60%' : '3 mm');
       assert.equal(await card.locator('[title="UV index"]').textContent(), 'UV 1');
+      assert.equal(await card.locator('.fact').first().textContent(), 'Feels like -3°C');
       assert.equal(await card.locator('.hglyph ha-icon').nth(6).getAttribute('icon'), 'mdi:weather-partly-cloudy');
       assert.equal(await card.locator('.hglyph ha-icon').nth(7).getAttribute('icon'), 'mdi:weather-night-partly-cloudy');
       await card.screenshot({ path: `${output}/${probability ? 'precipitation-probability' : 'precipitation-amount'}-${width}.png` });
