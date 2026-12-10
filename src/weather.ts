@@ -9,7 +9,15 @@ import glass from './glass.css' with { type: 'text' };
  */
 export interface WeatherConfig { type?: string; entity: string; name?: string; }
 
-interface Forecast { datetime: string; condition?: string; temperature?: number; templow?: number; precipitation?: number; wind_speed?: number; }
+interface Forecast { datetime: string; condition?: string; temperature?: number; templow?: number; precipitation?: number; precipitation_probability?: number; wind_speed?: number; }
+
+function precipitation(forecast: Forecast, hourly = false) {
+  if (forecast.precipitation != null && Number.isFinite(forecast.precipitation)) {
+    return { text: forecast.precipitation >= (hourly ? 0.2 : 0.5) ? (hourly ? forecast.precipitation.toFixed(1) : `${Math.round(forecast.precipitation)} mm`) : '', title: 'Precipitation amount' };
+  }
+  const chance = forecast.precipitation_probability;
+  return { text: chance != null && Number.isFinite(chance) && chance > 0 && chance <= 100 ? `${Math.round(chance)}%` : '', title: 'Chance of precipitation' };
+}
 
 const LOOK: Record<string, [string, string, string]> = {
   // condition: [icon, night icon, tint]
@@ -186,13 +194,14 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     // Hours: now plus the next 9.
     const hourFmt = new Intl.DateTimeFormat(this.locale, { hour: '2-digit' });
     const upcoming = this.hourly.filter((h) => new Date(h.datetime).getTime() > now.getTime() - 30 * 60000).slice(0, 10);
-    const hoursKey = JSON.stringify([this.locale, upcoming.map(h => [h.datetime, this.look(h.condition, new Date(h.datetime)), h.precipitation, h.temperature])]);
+    const hoursKey = JSON.stringify([this.locale, upcoming.map(h => [h.datetime, this.look(h.condition, new Date(h.datetime)), precipitation(h, true), h.temperature])]);
     setChildren(n.hours, hoursKey, () => upcoming.map((h, i) => {
       const when = new Date(h.datetime);
       const cell = el('div', 'hour');
       const l = this.look(h.condition, when);
       const g = el('span', 'hglyph'); g.style.setProperty('--tint', l.tint); g.append(icon(l.glyph));
-      const rain = (h.precipitation ?? 0) >= 0.2 ? el('span', 'rain', `${(h.precipitation ?? 0).toFixed(1)}`) : el('span', 'rain', '');
+      const amount = precipitation(h, true);
+      const rain = el('span', 'rain', amount.text); rain.title = amount.title;
       cell.append(el('span', 'htime', i === 0 ? 'Now' : hourFmt.format(when)), g, rain, el('span', 'htemp', `${Math.round(h.temperature ?? 0)}°`));
       return cell;
     }));
@@ -223,8 +232,9 @@ export class FlatwhiteWeatherCard extends HTMLElement {
       if (i === 0 && Number.isFinite(current)) {
         bar.append(el('span', 'dot'));
       }
-      const rain = (d.precipitation ?? 0) >= 0.5 ? `${Math.round(d.precipitation ?? 0)} mm` : '';
-      row.append(el('span', 'dname', i === 0 ? 'Today' : dayFmt.format(new Date(d.datetime))), g, el('span', 'drain', rain), el('span', 'dlow', `${Math.round(low)}°`), bar, el('span', 'dhigh', `${Math.round(high)}°`));
+      const amount = precipitation(d);
+      const rain = el('span', 'drain', amount.text); rain.title = amount.title;
+      row.append(el('span', 'dname', i === 0 ? 'Today' : dayFmt.format(new Date(d.datetime))), g, rain, el('span', 'dlow', `${Math.round(low)}°`), bar, el('span', 'dhigh', `${Math.round(high)}°`));
       return row;
     }));
     const dot = n.days.querySelector<HTMLElement>('.dot');

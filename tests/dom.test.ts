@@ -205,6 +205,24 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     expect(root.querySelectorAll('.hour').length).toBe(10);
     expect(domChanges(root, () => { card.hass = again(hass); })).toBe(0);
   });
+  test('shows forecast probability when amounts are missing, and updates hourly percentages', async () => {
+    const { card, hass, root } = await setup();
+    const forecasts = [
+      { datetime: new Date(now).toISOString(), temperature: 4, precipitation_probability: 60 },
+      { datetime: new Date(now + HOUR).toISOString(), temperature: 4, precipitation: 3, precipitation_probability: 80 },
+      { datetime: new Date(now + 2 * HOUR).toISOString(), temperature: 4, precipitation: 0, precipitation_probability: 30 },
+      { datetime: new Date(now + 3 * HOUR).toISOString(), temperature: 4, precipitation_probability: 0 },
+    ];
+    card.hass = { ...hass, states: { 'weather.home': { ...hass.states['weather.home'], last_changed: 'new' } }, callWS: async () => ({ response: { 'weather.home': { forecast: forecasts } } }) };
+    await settle();
+    expect(Array.from(root.querySelectorAll('.drain'), e => e.textContent)).toEqual(['60%', '3 mm', '', '']);
+    expect(Array.from(root.querySelectorAll('.rain'), e => e.textContent)).toEqual(['60%', '3.0', '', '']);
+    expect(root.querySelector('.drain')?.getAttribute('title')).toBe('Chance of precipitation');
+    forecasts[0].precipitation_probability = 40;
+    card.hass = { ...card.hass, states: { 'weather.home': { ...hass.states['weather.home'], last_changed: 'newer' } } };
+    await settle();
+    expect(root.querySelector('.rain')?.textContent).toBe('40%');
+  });
   test('a new temperature changes only the reading and the dot, not the rows', async () => {
     const { card, root } = await setup();
     const rows = Array.from(root.querySelectorAll('.day, .hour, .fact'));
