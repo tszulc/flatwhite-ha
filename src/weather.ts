@@ -29,10 +29,11 @@ function precipitation(forecast: Forecast, hourly = false) {
   return { text: chance != null && Number.isFinite(chance) && chance > 0 && chance <= 100 ? `${Math.round(chance)}%` : '', title: 'Chance of precipitation' };
 }
 
+const NIGHT_TINT = '#b7c4ff';
 const LOOK: Record<string, [string, string, string]> = {
   // condition: [icon, night icon, tint]
   sunny: ['mdi:weather-sunny', 'mdi:weather-night', '#ffb340'],
-  'clear-night': ['mdi:weather-night', 'mdi:weather-night', '#b7c4ff'],
+  'clear-night': ['mdi:weather-night', 'mdi:weather-night', NIGHT_TINT],
   partlycloudy: ['mdi:weather-partly-cloudy', 'mdi:weather-night-partly-cloudy', '#ffb340'],
   cloudy: ['mdi:weather-cloudy', 'mdi:weather-cloudy', '#9aa7b9'],
   fog: ['mdi:weather-fog', 'mdi:weather-fog', '#9aa7b9'],
@@ -86,7 +87,8 @@ function isNight(when?: Date, sun?: Entity) {
 
 export function weatherLook(condition = '', when?: Date, sun?: Entity) {
   const [day, night, tint] = LOOK[condition] ?? ['mdi:weather-cloudy', 'mdi:weather-cloudy', '#9aa7b9'];
-  return { glyph: isNight(when, sun) ? night : day, tint };
+  const atNight = isNight(when, sun);
+  return { glyph: atNight ? night : day, tint: atNight && day !== night ? NIGHT_TINT : tint };
 }
 
 export class FlatwhiteWeatherCard extends HTMLElement {
