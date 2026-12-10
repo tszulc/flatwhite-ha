@@ -230,6 +230,26 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     expect(root.querySelector('.temp')?.textContent).toBe('12°');
     expect(same(root.querySelectorAll('.day, .hour, .fact'), rows)).toBe(true);
   });
+  test('uses only a related UV sensor and follows its state changes', async () => {
+    const { card, hass, root } = await setup();
+    const attributes = { ...hass.states['weather.home'].attributes, uv_index: undefined };
+    const uvHass = { ...hass, states: { ...hass.states, 'weather.home': { ...hass.states['weather.home'], attributes }, 'sensor.london_uv_index': { entity_id: 'sensor.london_uv_index', state: '1', attributes: {} } }, entities: { 'weather.home': { device_id: 'london' }, 'sensor.london_uv_index': { device_id: 'london', translation_key: 'uv_index' } } };
+    const uvText = () => root.querySelector('[title="UV index"]')?.textContent;
+    card.hass = uvHass;
+    expect(uvText()).toBe('UV 1');
+    expect(domChanges(root, () => { card.hass = again(uvHass); })).toBe(0);
+    uvHass.states['sensor.london_uv_index'].state = '0'; card.hass = again(uvHass);
+    expect(uvText()).toBe('UV 0');
+    for (const state of ['unknown', 'unavailable', '']) {
+      uvHass.states['sensor.london_uv_index'].state = state; card.hass = again(uvHass);
+      expect(uvText()).toBeUndefined();
+    }
+    uvHass.states['sensor.london_uv_index'].state = '5';
+    uvHass.entities['sensor.london_uv_index'].device_id = 'another-station'; card.hass = again(uvHass);
+    expect(uvText()).toBeUndefined();
+    card.hass = { ...uvHass, states: { ...uvHass.states, 'weather.home': hass.states['weather.home'] } };
+    expect(uvText()).toBe('UV 1');
+  });
 });
 
 describe('Home card: an identical update changes no DOM node', async () => {

@@ -163,6 +163,13 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     const e = this.entity;
     if (!n.card || !e) return;
     const a = e.attributes;
+    const device = this.data?.entities?.[this.config.entity]?.device_id;
+    const uvSensors = device ? Object.entries(this.data?.entities || {}).filter(([id, entry]) =>
+      id.startsWith('sensor.') && entry.device_id === device && !entry.disabled_by &&
+      (entry.translation_key === 'uv_index' || id.endsWith('_uv_index'))
+    ) : [];
+    const uv = a.uv_index ?? (uvSensors.length === 1 ? this.data?.states[uvSensors[0][0]]?.state : undefined);
+    const validUV = uv != null && String(uv).trim() !== '' && Number.isFinite(Number(uv)) && Number(uv) >= 0;
     const unit = a.temperature_unit || '°C';
     const now = new Date();
     const cond = e.state;
@@ -175,7 +182,7 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     setText(n.range, today ? `H ${Math.round(today.temperature ?? 0)}°  L ${Math.round(today.templow ?? 0)}°` : '');
 
     // Wind (arrow points where the wind blows to), humidity, UV. Rebuilt only when one of them changes.
-    const factsKey = JSON.stringify([a.wind_speed, a.wind_bearing, a.wind_speed_unit, a.humidity, a.uv_index]);
+    const factsKey = JSON.stringify([a.wind_speed, a.wind_bearing, a.wind_speed_unit, a.humidity, validUV ? Number(uv) : null]);
     setChildren(n.facts, factsKey, () => {
       const facts: HTMLElement[] = [];
       if (Number.isFinite(Number(a.wind_speed))) {
@@ -187,7 +194,7 @@ export class FlatwhiteWeatherCard extends HTMLElement {
         facts.push(f);
       }
       if (Number.isFinite(Number(a.humidity))) { const f = el('span', 'fact'); f.append(icon('mdi:water-percent'), el('span', '', `${Math.round(Number(a.humidity))}%`)); f.title = 'Humidity'; facts.push(f); }
-      if (Number.isFinite(Number(a.uv_index))) { const f = el('span', 'fact'); f.append(icon('mdi:sun-wireless-outline'), el('span', '', `UV ${Math.round(Number(a.uv_index))}`)); f.title = 'UV index'; facts.push(f); }
+      if (validUV) { const f = el('span', 'fact'); f.append(icon('mdi:sun-wireless-outline'), el('span', '', `UV ${Math.round(Number(uv))}`)); f.title = 'UV index'; facts.push(f); }
       return facts;
     });
 
