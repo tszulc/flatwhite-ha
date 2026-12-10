@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
 // A minimal DOM for this file only; src modules are imported after it exists.
@@ -180,7 +180,7 @@ describe('Electricity card: an identical update changes no DOM node', async () =
 });
 
 describe('Weather card: an identical update changes no DOM node', async () => {
-  const { FlatwhiteWeatherCard } = await import('../src/weather');
+  const { FlatwhiteWeatherCard, weatherLook } = await import('../src/weather');
   const HOUR = 3600000, now = Date.now();
   const hourly = Array.from({ length: 12 }, (_, i) => ({ datetime: new Date(now + i * HOUR).toISOString(), condition: i % 3 ? 'rainy' : 'cloudy', temperature: 8 + i % 4, precipitation: i % 2 ? 0.4 : 0 }));
   const daily = Array.from({ length: 7 }, (_, i) => ({ datetime: new Date(now + i * 24 * HOUR).toISOString(), condition: 'partlycloudy', temperature: 10 + i, templow: 3 + i % 3, precipitation: i }));
@@ -205,12 +205,225 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     expect(root.querySelectorAll('.hour').length).toBe(10);
     expect(domChanges(root, () => { card.hass = again(hass); })).toBe(0);
   });
-  test('a new temperature changes only the reading and the dot, not the rows', async () => {
+  test('uses the sun state now and the upcoming solar events for forecast hours', () => {
+    try {
+      setSystemTime(new Date('2026-12-10T15:00:00Z'));
+      const sun = { entity_id: 'sun.sun', state: 'above_horizon', attributes: { next_rising: '2026-12-11T12:45:00Z', next_setting: '2026-12-10T21:45:00Z' } };
+      for (const [time, night] of [
+        ['2026-12-10T21:44:59Z', false], ['2026-12-10T21:45:00Z', true],
+        ['2026-12-11T01:00:00Z', true], ['2026-12-11T12:44:59Z', true], ['2026-12-11T12:45:00Z', false],
+        ['2026-12-10T16:45:00-05:00', true],
+      ] as const) {
+        expect(weatherLook('partlycloudy', new Date(time), sun).glyph).toBe(night ? 'mdi:weather-night-partly-cloudy' : 'mdi:weather-partly-cloudy');
+      }
+      const overnight = { ...sun, state: 'below_horizon', attributes: { ...sun.attributes, next_setting: '2026-12-11T21:45:00Z' } };
+      expect(weatherLook('sunny', undefined, overnight).glyph).toBe('mdi:weather-night');
+      expect(weatherLook('sunny', new Date('2026-12-11T12:44:59Z'), overnight).glyph).toBe('mdi:weather-night');
+      expect(weatherLook('sunny', new Date('2026-12-11T12:45:00Z'), overnight).glyph).toBe('mdi:weather-sunny');
+      expect(weatherLook('sunny', new Date('2026-12-11T21:45:00Z'), overnight).glyph).toBe('mdi:weather-night');
+      setSystemTime(new Date('2026-06-21T23:00:00Z'));
+      const summer = { ...sun, attributes: { next_rising: '2026-06-22T09:45:00Z', next_setting: '2026-06-22T01:15:00Z' } };
+      expect(weatherLook('sunny', undefined, summer).glyph).toBe('mdi:weather-sunny');
+      expect(weatherLook('sunny', new Date('2026-06-22T01:14:59Z'), summer).glyph).toBe('mdi:weather-sunny');
+      expect(weatherLook('sunny', new Date('2026-06-22T01:15:00Z'), summer).glyph).toBe('mdi:weather-night');
+      expect(weatherLook('clear-night', undefined, summer).glyph).toBe('mdi:weather-night');
+      expect(weatherLook('sunny', undefined, { ...summer, attributes: {} }).glyph).toBe('mdi:weather-sunny');
+      const missingSun = { ...summer, state: 'unavailable', attributes: {} };
+      expect(weatherLook('sunny', new Date(2026, 5, 21, 12), missingSun).glyph).toBe('mdi:weather-sunny');
+    } finally { setSystemTime(); }
+  });
+  test('sun changes update current and hourly icons without refetching forecasts', async () => {
+    const { card, hass, root } = await setup();
+    let requests = 0;
+    const sun = { entity_id: 'sun.sun', state: 'above_horizon', attributes: { next_rising: new Date(now + 18 * HOUR).toISOString(), next_setting: new Date(now + HOUR).toISOString() } };
+    const forecasts = [0.5, 1.5].map(hours => ({ datetime: new Date(now + hours * HOUR).toISOString(), condition: 'partlycloudy', temperature: 4 }));
+    const solarHass = { ...hass, states: { ...hass.states, 'sun.sun': sun, 'weather.home': { ...hass.states['weather.home'], state: 'partlycloudy', last_changed: 'solar' } }, callWS: async (message: any) => { requests++; return { response: { 'weather.home': { forecast: message.service_data.type === 'hourly' ? forecasts : daily } } }; } };
+    card.hass = solarHass; await settle();
+    expect(root.querySelector('.glyph ha-icon')?.getAttribute('icon')).toBe('mdi:weather-partly-cloudy');
+    expect(Array.from(root.querySelectorAll('.hglyph ha-icon'), icon => icon.getAttribute('icon'))).toEqual(['mdi:weather-partly-cloudy', 'mdi:weather-night-partly-cloudy']);
+    expect(domChanges(root, () => { card.hass = again(solarHass); })).toBe(0);
+    sun.state = 'below_horizon'; sun.attributes.next_setting = new Date(now + 25 * HOUR).toISOString();
+    card.hass = again(solarHass); await settle();
+    expect(root.querySelector('.glyph ha-icon')?.getAttribute('icon')).toBe('mdi:weather-night-partly-cloudy');
+    expect(Array.from(root.querySelectorAll('.hglyph ha-icon'), icon => icon.getAttribute('icon'))).toEqual(['mdi:weather-night-partly-cloudy', 'mdi:weather-night-partly-cloudy']);
+    expect(root.querySelector('.dglyph ha-icon')?.getAttribute('icon')).toBe('mdi:weather-partly-cloudy');
+    expect(requests).toBe(2);
+  });
+  test('shows forecast probability when amounts are missing, and updates hourly percentages', async () => {
+    const { card, hass, root } = await setup();
+    const forecasts = [
+      { datetime: new Date(now).toISOString(), temperature: 4, precipitation_probability: 60 },
+      { datetime: new Date(now + HOUR).toISOString(), temperature: 4, precipitation: 3, precipitation_probability: 80 },
+      { datetime: new Date(now + 2 * HOUR).toISOString(), temperature: 4, precipitation: 0, precipitation_probability: 30 },
+      { datetime: new Date(now + 3 * HOUR).toISOString(), temperature: 4, precipitation_probability: 0 },
+    ];
+    card.hass = { ...hass, states: { 'weather.home': { ...hass.states['weather.home'], last_changed: 'new' } }, callWS: async () => ({ response: { 'weather.home': { forecast: forecasts } } }) };
+    await settle();
+    expect(Array.from(root.querySelectorAll('.drain'), e => e.textContent)).toEqual(['60%', '3 mm', '', '']);
+    expect(Array.from(root.querySelectorAll('.rain'), e => e.textContent)).toEqual(['60%', '3.0', '', '']);
+    expect(root.querySelector('.drain')?.getAttribute('title')).toBe('Chance of precipitation');
+    forecasts[0].precipitation_probability = 40;
+    card.hass = { ...card.hass, states: { 'weather.home': { ...hass.states['weather.home'], last_changed: 'newer' } } };
+    await settle();
+    expect(root.querySelector('.rain')?.textContent).toBe('40%');
+  });
+  test('a new temperature updates the reading, feels like and dot without replacing forecasts', async () => {
     const { card, root } = await setup();
-    const rows = Array.from(root.querySelectorAll('.day, .hour, .fact'));
+    const rows = Array.from(root.querySelectorAll('.day, .hour'));
     card.hass = makeHass(12.2);
     expect(root.querySelector('.temp')?.textContent).toBe('12°');
-    expect(same(root.querySelectorAll('.day, .hour, .fact'), rows)).toBe(true);
+    expect(root.querySelector('.fact')?.textContent).toBe('Feels like 12°C');
+    expect(same(root.querySelectorAll('.day, .hour'), rows)).toBe(true);
+  });
+  test('uses only a related UV sensor and follows its state changes', async () => {
+    const { card, hass, root } = await setup();
+    const attributes = { ...hass.states['weather.home'].attributes, uv_index: undefined };
+    const uvHass = { ...hass, states: { ...hass.states, 'weather.home': { ...hass.states['weather.home'], attributes }, 'sensor.london_uv_index': { entity_id: 'sensor.london_uv_index', state: '1', attributes: {} } }, entities: { 'weather.home': { device_id: 'london' }, 'sensor.london_uv_index': { device_id: 'london', translation_key: 'uv_index' } } };
+    const uvText = () => root.querySelector('[title="UV index"]')?.textContent;
+    card.hass = uvHass;
+    expect(uvText()).toBe('UV 1');
+    expect(domChanges(root, () => { card.hass = again(uvHass); })).toBe(0);
+    uvHass.states['sensor.london_uv_index'].state = '0'; card.hass = again(uvHass);
+    expect(uvText()).toBe('UV 0');
+    for (const state of ['unknown', 'unavailable', '']) {
+      uvHass.states['sensor.london_uv_index'].state = state; card.hass = again(uvHass);
+      expect(uvText()).toBeUndefined();
+    }
+    uvHass.states['sensor.london_uv_index'].state = '5';
+    uvHass.entities['sensor.london_uv_index'].device_id = 'another-station'; card.hass = again(uvHass);
+    expect(uvText()).toBeUndefined();
+    card.hass = { ...uvHass, states: { ...uvHass.states, 'weather.home': hass.states['weather.home'] } };
+    expect(uvText()).toBe('UV 1');
+  });
+  test('feels like is the first pill and uses apparent temperature, wind chill, humidex, then actual temperature', async () => {
+    const { card, hass, root } = await setup();
+    const live: any = { ...hass, states: { ...hass.states,
+      'sensor.london_wind_chill': { entity_id: 'sensor.london_wind_chill', state: '-4.4', attributes: { unit_of_measurement: '°C' } },
+      'sensor.london_humidex': { entity_id: 'sensor.london_humidex', state: 'unknown', attributes: { unit_of_measurement: '°C' } },
+    }, entities: { 'weather.home': { device_id: 'london' }, 'sensor.london_wind_chill': { device_id: 'london', translation_key: 'wind_chill' }, 'sensor.london_humidex': { device_id: 'london', translation_key: 'humidex' } } };
+    const first = () => root.querySelector('.fact')?.textContent;
+    card.hass = live;
+    expect(first()).toBe('Feels like -4°C');
+    expect(domChanges(root, () => { card.hass = again(live); })).toBe(0);
+    live.states['sensor.london_wind_chill'].state = 'unknown'; live.states['sensor.london_humidex'].state = '36';
+    card.hass = again(live); expect(first()).toBe('Feels like 36°C');
+    live.states['sensor.london_humidex'].state = 'unavailable';
+    card.hass = again(live); expect(first()).toBe('Feels like 9°C');
+    live.states['weather.home'] = { ...hass.states['weather.home'], attributes: { ...hass.states['weather.home'].attributes, apparent_temperature: 0 } };
+    card.hass = again(live); expect(first()).toBe('Feels like 0°C');
+    live.states['weather.home'].attributes = { ...hass.states['weather.home'].attributes, temperature: 32, temperature_unit: '°F' };
+    live.states['sensor.london_wind_chill'].state = '-10';
+    card.hass = again(live); expect(first()).toBe('Feels like 14°F');
+    live.entities['sensor.london_wind_chill'].device_id = 'another-station';
+    card.hass = again(live); expect(first()).toBe('Feels like 32°F');
+    live.states['weather.home'].attributes.temperature = null;
+    card.hass = again(live); expect(root.querySelector('[title="Feels like"]')).toBeNull();
+  });
+
+  const withAlerts = (hass: any, callWS: any) => ({ ...hass, callWS, entities: {
+    'weather.home': { device_id: 'london', platform: 'environment_canada', config_entry_id: 'london-entry' },
+    ...Object.fromEntries(['warnings', 'watches', 'advisories', 'endings'].map(key => [`sensor.london_${key}`, { device_id: 'london', platform: 'environment_canada', translation_key: key }])),
+  }, states: { ...hass.states,
+    'sensor.london_warnings': { entity_id: 'sensor.london_warnings', state: '1', attributes: { alert_1: 'Freezing rain warning', alert_time_1: '2026-12-10T15:00:00Z' } },
+    'sensor.london_watches': { entity_id: 'sensor.london_watches', state: '1', attributes: { alert_1: 'Winter storm watch' } },
+    'sensor.london_advisories': { entity_id: 'sensor.london_advisories', state: '1', attributes: { alert_1: 'Weather advisory' } },
+    'sensor.london_endings': { entity_id: 'sensor.london_endings', state: '1', attributes: { alert_1: 'Ended warning' } },
+  } });
+
+  test('alert summary shows related active alerts, expands details on demand, and clears without stale warnings', async () => {
+    const { card, hass, root } = await setup();
+    const calls: any[] = [];
+    const live = withAlerts(hass, async (message: any) => {
+      calls.push(message);
+      return { response: { warnings: [{ title: 'Freezing rain warning', text: '<img src=x onerror=alert(1)> Ice possible overnight.', url: 'https://weather.gc.ca/warnings/example', area: 'London' }], watches: [{ title: 'Winter storm watch', url: 'javascript:alert(1)' }], advisories: [] } };
+    });
+    card.hass = live;
+    const panel = root.querySelector<HTMLDetailsElement>('.alerts')!;
+    expect(panel.hidden).toBe(false);
+    expect(root.querySelector('.alert-heading')?.textContent).toBe('Freezing rain warning');
+    expect(root.querySelector('.alert-counts')?.textContent).toBe('1 warning · 1 watch · 1 advisory');
+    expect(calls.length).toBe(0);
+    panel.open = true; panel.dispatchEvent(new Event('toggle')); await settle();
+    expect(calls.length).toBe(1);
+    expect(calls[0]).toMatchObject({ domain: 'environment_canada', service: 'get_alerts', service_data: { config_entry_id: 'london-entry' }, return_response: true });
+    expect(root.querySelectorAll('.alert-item').length).toBe(3);
+    expect(root.querySelector('.alert-message')?.textContent).toContain('<img src=x');
+    expect(root.querySelector('.alert-message img')).toBeNull();
+    expect(root.querySelectorAll('.alert-source').length).toBe(1);
+    expect(root.querySelector('.alert-source')?.getAttribute('href')).toBe('https://weather.gc.ca/warnings/example');
+    expect(domChanges(root, () => { card.hass = again(live); })).toBe(0);
+    expect(panel.open).toBe(true);
+    panel.open = false; panel.open = true; panel.dispatchEvent(new Event('toggle')); await settle();
+    expect(calls.length).toBe(1);
+    for (const key of ['warnings', 'watches', 'advisories']) live.states[`sensor.london_${key}`].state = '0';
+    card.hass = again(live);
+    expect(panel.hidden).toBe(true); expect(panel.open).toBe(false);
+  });
+
+  test('alert detail failures preserve sensor titles and support retry', async () => {
+    const { card, hass, root } = await setup();
+    let requests = 0;
+    card.hass = withAlerts(hass, async () => { if (++requests === 1) throw new Error('Offline'); return { response: { warnings: [{ title: 'Freezing rain warning', text: 'Details recovered.' }] } }; });
+    const panel = root.querySelector<HTMLDetailsElement>('.alerts')!;
+    panel.open = true; panel.dispatchEvent(new Event('toggle')); await settle();
+    expect(root.querySelector('.alert-heading')?.textContent).toBe('Freezing rain warning');
+    expect(root.querySelector('.alert-error')?.textContent).toContain('unavailable');
+    root.querySelector<HTMLButtonElement>('.alert-retry')!.click(); await settle();
+    expect(root.querySelector('.alert-message')?.textContent).toBe('Details recovered.');
+    expect(root.querySelector('.alert-error')).toBeNull();
+  });
+
+  test('unrelated, unavailable, disabled, and ended alerts do not produce active warnings', async () => {
+    const { card, hass, root } = await setup();
+    const live: any = withAlerts(hass, async () => { throw new Error('No request expected'); });
+    const panel = root.querySelector<HTMLDetailsElement>('.alerts')!;
+    for (const key of ['watches', 'advisories']) live.states[`sensor.london_${key}`].state = '0';
+    live.entities['sensor.london_warnings'].device_id = 'another-station';
+    card.hass = live; expect(panel.hidden).toBe(true);
+    live.entities['sensor.london_warnings'].device_id = 'london';
+    for (const state of ['unknown', 'unavailable', '0', '-1', '1.5']) {
+      live.states['sensor.london_warnings'].state = state;
+      card.hass = again(live); expect(panel.hidden).toBe(true);
+    }
+    live.states['sensor.london_warnings'].state = '1'; live.entities['sensor.london_warnings'].disabled_by = 'user';
+    card.hass = again(live); expect(panel.hidden).toBe(true);
+    live.entities['sensor.london_warnings'].disabled_by = null; live.states['sensor.london_warnings'].attributes = {};
+    card.hass = again(live); expect(root.querySelector('.alert-heading')?.textContent).toBe('1 warning');
+    live.states['sensor.london_warnings'].state = '0';
+    live.entities['sensor.london_statements'] = { device_id: 'london', translation_key: 'statements' };
+    live.states['sensor.london_statements'] = { entity_id: 'sensor.london_statements', state: '1', attributes: { alert_1: 'Special weather statement' } };
+    card.hass = again(live); expect(root.querySelector('.alert-heading')?.textContent).toBe('Special weather statement');
+  });
+
+  test('registry lookup targets the selected integration and late responses cannot restore changed or cleared alerts', async () => {
+    const { card, hass, root } = await setup();
+    const pending: ((value: any) => void)[] = [];
+    const calls: any[] = [];
+    const live = withAlerts(hass, async (message: any) => {
+      calls.push(message);
+      if (message.type === 'config/entity_registry/get') return { config_entry_id: 'registry-london-entry', platform: 'environment_canada' };
+      return new Promise(resolve => pending.push(resolve));
+    });
+    delete live.entities['weather.home'].config_entry_id;
+    card.hass = live;
+    const panel = root.querySelector<HTMLDetailsElement>('.alerts')!;
+    panel.open = true; panel.dispatchEvent(new Event('toggle')); await settle();
+    expect(calls[0]).toMatchObject({ type: 'config/entity_registry/get', entity_id: 'weather.home' });
+    expect(calls[1].service_data.config_entry_id).toBe('registry-london-entry');
+    live.states['sensor.london_warnings'].attributes.alert_1 = 'New warning';
+    card.hass = again(live); await settle();
+    pending[1]({ response: { warnings: [{ title: 'New warning', text: 'Current details.' }] } }); await settle();
+    pending[0]({ response: { warnings: [{ title: 'Freezing rain warning', text: 'Stale details.' }] } }); await settle();
+    expect(root.querySelector('.alert-heading')?.textContent).toBe('New warning');
+    expect(root.querySelector('.alert-message')?.textContent).toBe('Current details.');
+    live.states['sensor.london_warnings'].attributes.alert_1 = 'Cleared warning';
+    card.hass = again(live); await settle();
+    for (const key of ['warnings', 'watches', 'advisories']) live.states[`sensor.london_${key}`].state = '0';
+    card.hass = again(live);
+    pending[2]({ response: { warnings: [{ title: 'Cleared warning', text: 'Late details.' }] } }); await settle();
+    expect(panel.hidden).toBe(true); expect(root.querySelector('.alert-message')).toBeNull();
+    card.setConfig({ entity: 'weather.missing' });
+    expect(panel.hidden).toBe(true); expect(panel.open).toBe(false);
   });
 });
 
@@ -245,6 +458,50 @@ describe('Home card: an identical update changes no DOM node', async () => {
     await settle();
     return { card, hass, root: card.shadowRoot as ShadowRoot };
   };
+
+  test('compact weather uses the main weather condition icon and tint in every room', async () => {
+    const { card, hass, root } = await setup();
+    const { weatherLook } = await import('../src/weather');
+    const mdi = await import('@mdi/js');
+    for (const [condition, day, night, tint] of [
+      ['sunny', 'weather-sunny', 'weather-night', '#ffb340'],
+      ['clear-night', 'weather-night', 'weather-night', '#b7c4ff'],
+      ['partlycloudy', 'weather-partly-cloudy', 'weather-night-partly-cloudy', '#ffb340'],
+      ['cloudy', 'weather-cloudy', 'weather-cloudy', '#9aa7b9'],
+      ['fog', 'weather-fog', 'weather-fog', '#9aa7b9'],
+      ['rainy', 'weather-rainy', 'weather-rainy', '#3d9bff'],
+      ['pouring', 'weather-pouring', 'weather-pouring', '#2f7fe0'],
+      ['lightning', 'weather-lightning', 'weather-lightning', '#ffcc00'],
+      ['lightning-rainy', 'weather-lightning-rainy', 'weather-lightning-rainy', '#ffcc00'],
+      ['snowy', 'weather-snowy', 'weather-snowy', '#9fd4ff'],
+      ['snowy-rainy', 'weather-snowy-rainy', 'weather-snowy-rainy', '#9fd4ff'],
+      ['hail', 'weather-hail', 'weather-hail', '#9fd4ff'],
+      ['windy', 'weather-windy', 'weather-windy', '#7fd1c7'],
+      ['windy-variant', 'weather-windy-variant', 'weather-windy-variant', '#7fd1c7'],
+      ['exceptional', 'alert-circle-outline', 'alert-circle-outline', '#ff6b5a'],
+    ]) {
+      for (const [hour, name] of [[0, night], [6, night], [7, day], [12, day], [18, day], [19, night], [23, night]] as const) {
+        expect(weatherLook(condition, new Date(2026, 11, 10, hour))).toEqual({ glyph: `mdi:${name}`, tint });
+        const key = 'mdi' + name.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('');
+        expect((mdi as Record<string, string>)[key]?.startsWith('M')).toBe(true);
+      }
+      for (const state of ['above_horizon', 'below_horizon']) {
+        const glyph = `mdi:${state === 'below_horizon' ? night : day}`;
+        card.hass = { ...hass, states: { ...hass.states, 'sun.sun': { entity_id: 'sun.sun', state, attributes: {} }, 'weather.home': { ...hass.states['weather.home'], state: condition } } };
+        Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith('Overview'))!.click();
+        const weatherRoot = card.weatherCard.shadowRoot as ShadowRoot;
+        expect(weatherRoot.querySelector('.glyph ha-icon')?.getAttribute('icon')).toBe(glyph);
+        expect((weatherRoot.querySelector('.glyph') as HTMLElement).style.getPropertyValue('--tint')).toBe(tint);
+        for (const room of ['kitchen', 'living']) {
+          Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith(room === 'kitchen' ? 'Kitchen' : 'Living room'))!.click();
+          expect(root.querySelector('.nav-item.active')?.textContent).toContain(room === 'kitchen' ? 'Kitchen' : 'Living room');
+          expect(root.querySelector('.weather-compact ha-icon')?.getAttribute('icon')).toBe(glyph);
+          expect((root.querySelector('.weather-compact') as HTMLElement).style.getPropertyValue('--weather-tint')).toBe(tint);
+        }
+      }
+    }
+    expect(weatherLook('unknown-condition')).toEqual({ glyph: 'mdi:weather-cloudy', tint: '#9aa7b9' });
+  });
 
   test('locks show live states after Rooms and confirm locking from the first activity pill', async () => {
     const { card, hass, root } = await setup();

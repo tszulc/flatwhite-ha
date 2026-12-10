@@ -6,10 +6,28 @@ import glass from './glass.css' with { type: 'text' };
  * Weather: now, the next hours, and the week as temperature-range bars on one shared scale
  * (so a warm day visibly sits to the right of a cold one). Forecasts come from
  * weather.get_forecasts and refresh every 30 minutes or when the entity updates.
+ * Solar icons and the visible hours also refresh every five minutes.
  */
 export interface WeatherConfig { type?: string; entity: string; name?: string; }
 
-interface Forecast { datetime: string; condition?: string; temperature?: number; templow?: number; precipitation?: number; wind_speed?: number; }
+interface Forecast { datetime: string; condition?: string; temperature?: number; templow?: number; precipitation?: number; precipitation_probability?: number; wind_speed?: number; }
+const ALERT_TYPES = [['warnings', 'warning'], ['watches', 'watch'], ['advisories', 'advisory'], ['statements', 'statement']] as const;
+type AlertType = typeof ALERT_TYPES[number][0];
+interface AlertItem { title: string; date?: string; }
+interface AlertGroup { type: AlertType; label: string; sensor: string; count: number; items: AlertItem[]; }
+interface AlertDetail extends AlertItem { text?: string; area?: string; expiry_time?: string; url?: string; }
+
+function weatherNumber(value: unknown) {
+  return value != null && String(value).trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : undefined;
+}
+
+function precipitation(forecast: Forecast, hourly = false) {
+  if (forecast.precipitation != null && Number.isFinite(forecast.precipitation)) {
+    return { text: forecast.precipitation >= (hourly ? 0.2 : 0.5) ? (hourly ? forecast.precipitation.toFixed(1) : `${Math.round(forecast.precipitation)} mm`) : '', title: 'Precipitation amount' };
+  }
+  const chance = forecast.precipitation_probability;
+  return { text: chance != null && Number.isFinite(chance) && chance > 0 && chance <= 100 ? `${Math.round(chance)}%` : '', title: 'Chance of precipitation' };
+}
 
 const LOOK: Record<string, [string, string, string]> = {
   // condition: [icon, night icon, tint]
@@ -50,7 +68,26 @@ function tempColor(t: number) {
   return `rgb(${stops[stops.length - 1][1]})`;
 }
 
-function isNight(when: Date) { const h = when.getHours(); return h < 7 || h >= 19; }
+function isNight(when?: Date, sun?: Entity) {
+  if (sun && ['above_horizon', 'below_horizon'].includes(sun.state)) {
+    if (!when || when.getTime() <= Date.now()) return sun.state === 'below_horizon';
+    const rising = Date.parse(sun.attributes.next_rising);
+    const setting = Date.parse(sun.attributes.next_setting);
+    if (Number.isFinite(rising) && Number.isFinite(setting)) {
+      // The next rise/set can straddle midnight; compare instants, not browser-local hours.
+      const time = when.getTime();
+      return rising < setting ? time < rising || time >= setting : time >= setting && time < rising;
+    }
+    return sun.state === 'below_horizon';
+  }
+  const hour = (when ?? new Date()).getHours();
+  return hour < 7 || hour >= 19;
+}
+
+export function weatherLook(condition = '', when?: Date, sun?: Entity) {
+  const [day, night, tint] = LOOK[condition] ?? ['mdi:weather-cloudy', 'mdi:weather-cloudy', '#9aa7b9'];
+  return { glyph: isNight(when, sun) ? night : day, tint };
+}
 
 export class FlatwhiteWeatherCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
@@ -62,20 +99,27 @@ export class FlatwhiteWeatherCard extends HTMLElement {
   private fetchedFor = '';
   private fetchedAt = 0;
   private timer?: ReturnType<typeof setInterval>;
+  private alertSignature = '';
+  private alertDetails?: Partial<Record<AlertType, AlertDetail[]>>;
+  private alertFetchedAt = 0;
+  private alertRequest = 0;
+  private alertLoading = false;
+  private alertError = false;
 
   static get observedAttributes() { return ['appearance']; }
   attributeChangedCallback() { this.applyAppearance(); }
 
   setConfig(config: WeatherConfig) {
     if (!config.entity?.startsWith('weather.')) throw new Error('Select a weather entity.');
+    if (config.entity !== this.config.entity) { this.alertSignature = ''; this.resetAlertDetails(); }
     this.config = { ...config };
     this.build();
     this.update();
   }
   set hass(value: Hass) { this.data = value; this.update(); }
   get hass() { return this.data as Hass; }
-  connectedCallback() { this.build(); this.update(); if (!this.timer) this.timer = setInterval(() => { this.fetchedAt = 0; this.update(); }, 30 * 60000); }
-  disconnectedCallback() { if (this.timer) clearInterval(this.timer); this.timer = undefined; }
+  connectedCallback() { this.build(); this.update(); if (!this.timer) this.timer = setInterval(() => this.update(), 5 * 60000); }
+  disconnectedCallback() { if (this.timer) clearInterval(this.timer); this.timer = undefined; this.resetAlertDetails(); }
   getCardSize() { return 5; }
 
   private get entity(): Entity | undefined { return this.data?.states[this.config.entity]; }
@@ -109,10 +153,24 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     now.append(this.nodes.glyph, reading);
 
     this.nodes.facts = el('div', 'facts');
+    const alerts = el('details', 'alerts');
+    alerts.hidden = true;
+    alerts.addEventListener('toggle', () => { if (alerts.open) void this.fetchAlertDetails(); });
+    const summary = el('summary', 'alert-summary');
+    const alertText = el('span');
+    this.nodes.alertHeading = el('strong', 'alert-heading');
+    this.nodes.alertHeading.setAttribute('aria-live', 'polite');
+    this.nodes.alertCounts = el('span', 'alert-counts');
+    alertText.append(this.nodes.alertHeading, this.nodes.alertCounts);
+    const chevron = icon('mdi:chevron-down'); chevron.classList.add('alert-chevron');
+    summary.append(icon('mdi:alert-outline'), alertText, chevron);
+    this.nodes.alertList = el('div', 'alert-list');
+    alerts.append(summary, this.nodes.alertList);
+    this.nodes.alerts = alerts;
     this.nodes.hours = el('div', 'hours');
     this.nodes.hours.setAttribute('aria-label', 'Next hours');
     const left = el('div', 'left');
-    left.append(now, this.nodes.facts, this.nodes.hours);
+    left.append(now, this.nodes.facts, alerts, this.nodes.hours);
 
     this.nodes.days = el('div', 'days');
     this.nodes.days.setAttribute('aria-label', 'Next days');
@@ -145,20 +203,128 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     this.render();
   }
 
-  private look(condition = '', when = new Date()) {
-    const [day, night, tint] = LOOK[condition] ?? ['mdi:weather-cloudy', 'mdi:weather-cloudy', '#9aa7b9'];
-    return { glyph: isNight(when) ? night : day, tint };
+  private resetAlertDetails() {
+    this.alertRequest++; this.alertDetails = undefined; this.alertFetchedAt = 0;
+    this.alertLoading = false; this.alertError = false;
+  }
+
+  private async fetchAlertDetails() {
+    const panel = this.nodes.alerts as HTMLDetailsElement;
+    const hass = this.data;
+    if (!this.isConnected || !panel?.open || panel.hidden || !hass?.callWS || Date.now() - this.alertFetchedAt < 5 * 60000) return;
+    const entity = this.config.entity;
+    const request = ++this.alertRequest;
+    this.alertFetchedAt = Date.now();
+    this.alertLoading = true; this.alertError = false;
+    this.render();
+    try {
+      const entry = hass.entities?.[entity]?.config_entry_id ? hass.entities[entity] : await hass.callWS({ type: 'config/entity_registry/get', entity_id: entity });
+      if (typeof entry?.config_entry_id !== 'string' || !entry.config_entry_id || entry.platform !== 'environment_canada') throw new Error('Environment Canada entry unavailable');
+      const result = await hass.callWS({ type: 'call_service', domain: 'environment_canada', service: 'get_alerts', service_data: { config_entry_id: entry.config_entry_id }, return_response: true });
+      if (!result?.response || typeof result.response !== 'object') throw new Error('Alert details unavailable');
+      if (this.alertRequest === request && this.config.entity === entity) this.alertDetails = result.response;
+    } catch {
+      if (this.alertRequest === request) this.alertError = true;
+    } finally {
+      if (this.alertRequest === request) { this.alertLoading = false; this.render(); }
+    }
+  }
+
+  private renderAlerts(groups: AlertGroup[]) {
+    const n = this.nodes;
+    const panel = n.alerts as HTMLDetailsElement;
+    const signature = JSON.stringify([this.config.entity, groups]);
+    if (signature !== this.alertSignature) {
+      this.alertSignature = signature; this.resetAlertDetails();
+    }
+    if (panel.hidden !== !groups.length) panel.hidden = !groups.length;
+    if (!groups.length) panel.open = false;
+    setText(n.alertHeading, groups[0]?.items[0]?.title || (groups[0] ? `${groups[0].count} ${groups[0].count === 1 ? groups[0].label : groups[0].type}` : ''));
+    setText(n.alertCounts, groups.map(group => `${group.count} ${group.count === 1 ? group.label : group.type}`).join(' · '));
+    setAttr(n.alertList, 'aria-busy', String(this.alertLoading));
+    setChildren(n.alertList, JSON.stringify([signature, this.locale, this.alertDetails, this.alertLoading, this.alertError]), () => {
+      const rows: HTMLElement[] = [];
+      const formatTime = (value: string) => Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(this.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : value;
+      for (const group of groups) {
+        const details = this.alertDetails?.[group.type];
+        const known = Array.isArray(details) ? details.filter(item => item && typeof item.title === 'string') : [];
+        const items = group.items.length ? group.items : known.length ? known.slice(0, group.count) : [{ title: `${group.count} ${group.count === 1 ? group.label : group.type}` }];
+        for (const item of items) {
+          const detail = known.find(value => value.title.trim().toLowerCase() === item.title.trim().toLowerCase());
+          const row = el('article', 'alert-item');
+          const title = el('button', 'alert-title', item.title); title.type = 'button';
+          title.addEventListener('click', () => moreInfo(this, group.sensor));
+          row.append(title);
+          const date = item.date || detail?.date;
+          if (typeof date === 'string' && date) row.append(el('p', 'alert-issued', `Issued ${formatTime(date)}`));
+          if (typeof detail?.area === 'string' && detail.area) row.append(el('p', 'alert-area', detail.area));
+          if (typeof detail?.text === 'string' && detail.text) row.append(el('p', 'alert-message', detail.text));
+          if (typeof detail?.expiry_time === 'string' && detail.expiry_time) row.append(el('p', 'alert-issued', `Expires ${formatTime(detail.expiry_time)}`));
+          if (typeof detail?.url === 'string') {
+            try {
+              const url = new URL(detail.url);
+              if (url.protocol === 'https:') {
+                const link = el('a', 'alert-source', 'Read Environment Canada alert');
+                link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; row.append(link);
+              }
+            } catch { /* Keep the sensor details accessible when a source URL is malformed. */ }
+          }
+          rows.push(row);
+        }
+      }
+      if (this.alertLoading) rows.push(el('p', 'alert-status', 'Loading alert details…'));
+      if (this.alertError) {
+        const error = el('div', 'alert-error', 'Additional alert details are unavailable. ');
+        const retry = el('button', 'alert-retry', 'Retry'); retry.type = 'button';
+        retry.addEventListener('click', () => { this.alertFetchedAt = 0; void this.fetchAlertDetails(); });
+        error.append(retry); rows.push(error);
+      }
+      return rows;
+    });
+    if (panel.open) void this.fetchAlertDetails();
   }
 
   private render() {
     const n = this.nodes;
     const e = this.entity;
-    if (!n.card || !e) return;
+    if (!n.card) return;
+    if (!e) { this.renderAlerts([]); return; }
     const a = e.attributes;
+    const device = this.data?.entities?.[this.config.entity]?.device_id;
+    const sensors = device ? Object.entries(this.data?.entities || {}).filter(([id, entry]) =>
+      id.startsWith('sensor.') && entry.device_id === device && !entry.disabled_by
+    ) : [];
+    const relatedSensor = (key: string) => {
+      const matches = sensors.filter(([id, entry]) =>
+        (entry.translation_key === key || id.endsWith('_' + key))
+      );
+      return matches.length === 1 ? this.data?.states[matches[0][0]] : undefined;
+    };
+    const uv = a.uv_index ?? relatedSensor('uv_index')?.state;
+    const validUV = uv != null && String(uv).trim() !== '' && Number.isFinite(Number(uv)) && Number(uv) >= 0;
     const unit = a.temperature_unit || '°C';
+    const sensorTemperature = (sensor?: Entity) => {
+      const value = weatherNumber(sensor?.state);
+      const from = sensor?.attributes.unit_of_measurement;
+      if (value === undefined || !from || from === unit) return value;
+      if (from === '°C' && unit === '°F') return value * 9 / 5 + 32;
+      if (from === '°F' && unit === '°C') return (value - 32) * 5 / 9;
+      return undefined;
+    };
+    const feelsLike = weatherNumber(a.apparent_temperature) ?? sensorTemperature(relatedSensor('wind_chill')) ?? sensorTemperature(relatedSensor('humidex')) ?? weatherNumber(a.temperature);
+    this.renderAlerts(ALERT_TYPES.flatMap(([type, label]) => {
+      const sensor = relatedSensor(type);
+      const count = weatherNumber(sensor?.state);
+      if (!sensor || count === undefined || count <= 0 || !Number.isInteger(count)) return [];
+      const items = Object.entries(sensor.attributes).filter(([key, value]) => /^alert_\d+$/.test(key) && typeof value === 'string' && value.trim())
+        .sort(([a], [b]) => Number(a.slice(6)) - Number(b.slice(6)))
+        .slice(0, count).map(([key, title]) => ({ title: String(title), date: sensor.attributes[`alert_time_${key.slice(6)}`] }));
+      return [{ type, label, sensor: sensor.entity_id, count, items }];
+    }));
     const now = new Date();
+    const sun = this.data?.states['sun.sun'];
     const cond = e.state;
-    const lk = this.look(cond, now);
+    const lk = weatherLook(cond, undefined, sun);
     setChildren(n.glyph, lk.glyph, () => [icon(lk.glyph)]);
     setStyleProp(n.glyph, '--tint', lk.tint);
     setText(n.temp, Number.isFinite(Number(a.temperature)) ? `${Math.round(Number(a.temperature))}°` : '–');
@@ -166,10 +332,15 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     const today = this.daily[0];
     setText(n.range, today ? `H ${Math.round(today.temperature ?? 0)}°  L ${Math.round(today.templow ?? 0)}°` : '');
 
-    // Wind (arrow points where the wind blows to), humidity, UV. Rebuilt only when one of them changes.
-    const factsKey = JSON.stringify([a.wind_speed, a.wind_bearing, a.wind_speed_unit, a.humidity, a.uv_index]);
+    // Feels like, wind (arrow points where it blows to), humidity, UV.
+    const factsKey = JSON.stringify([feelsLike, unit, a.wind_speed, a.wind_bearing, a.wind_speed_unit, a.humidity, validUV ? Number(uv) : null]);
     setChildren(n.facts, factsKey, () => {
       const facts: HTMLElement[] = [];
+      if (feelsLike !== undefined) {
+        const f = el('span', 'fact');
+        f.append(icon('mdi:thermometer'), el('span', '', `Feels like ${Math.round(feelsLike)}${unit}`));
+        f.title = 'Feels like'; facts.push(f);
+      }
       if (Number.isFinite(Number(a.wind_speed))) {
         const f = el('span', 'fact');
         const arrow = icon('mdi:navigation');
@@ -179,20 +350,21 @@ export class FlatwhiteWeatherCard extends HTMLElement {
         facts.push(f);
       }
       if (Number.isFinite(Number(a.humidity))) { const f = el('span', 'fact'); f.append(icon('mdi:water-percent'), el('span', '', `${Math.round(Number(a.humidity))}%`)); f.title = 'Humidity'; facts.push(f); }
-      if (Number.isFinite(Number(a.uv_index))) { const f = el('span', 'fact'); f.append(icon('mdi:sun-wireless-outline'), el('span', '', `UV ${Math.round(Number(a.uv_index))}`)); f.title = 'UV index'; facts.push(f); }
+      if (validUV) { const f = el('span', 'fact'); f.append(icon('mdi:sun-wireless-outline'), el('span', '', `UV ${Math.round(Number(uv))}`)); f.title = 'UV index'; facts.push(f); }
       return facts;
     });
 
     // Hours: now plus the next 9.
     const hourFmt = new Intl.DateTimeFormat(this.locale, { hour: '2-digit' });
     const upcoming = this.hourly.filter((h) => new Date(h.datetime).getTime() > now.getTime() - 30 * 60000).slice(0, 10);
-    const hoursKey = JSON.stringify([this.locale, upcoming.map(h => [h.datetime, this.look(h.condition, new Date(h.datetime)), h.precipitation, h.temperature])]);
+    const hoursKey = JSON.stringify([this.locale, upcoming.map(h => [h.datetime, weatherLook(h.condition, new Date(h.datetime), sun), precipitation(h, true), h.temperature])]);
     setChildren(n.hours, hoursKey, () => upcoming.map((h, i) => {
       const when = new Date(h.datetime);
       const cell = el('div', 'hour');
-      const l = this.look(h.condition, when);
+      const l = weatherLook(h.condition, when, sun);
       const g = el('span', 'hglyph'); g.style.setProperty('--tint', l.tint); g.append(icon(l.glyph));
-      const rain = (h.precipitation ?? 0) >= 0.2 ? el('span', 'rain', `${(h.precipitation ?? 0).toFixed(1)}`) : el('span', 'rain', '');
+      const amount = precipitation(h, true);
+      const rain = el('span', 'rain', amount.text); rain.title = amount.title;
       cell.append(el('span', 'htime', i === 0 ? 'Now' : hourFmt.format(when)), g, rain, el('span', 'htemp', `${Math.round(h.temperature ?? 0)}°`));
       return cell;
     }));
@@ -210,7 +382,7 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     setChildren(n.days, daysKey, () => days.map((d, i) => {
       const when = new Date(d.datetime);
       const row = el('div', 'day');
-      const l = this.look(d.condition, new Date(when.setHours(12)));
+      const l = weatherLook(d.condition, new Date(when.setHours(12)));
       const g = el('span', 'dglyph'); g.style.setProperty('--tint', l.tint); g.append(icon(l.glyph));
       const low = d.templow ?? d.temperature ?? 0;
       const high = d.temperature ?? 0;
@@ -223,8 +395,9 @@ export class FlatwhiteWeatherCard extends HTMLElement {
       if (i === 0 && Number.isFinite(current)) {
         bar.append(el('span', 'dot'));
       }
-      const rain = (d.precipitation ?? 0) >= 0.5 ? `${Math.round(d.precipitation ?? 0)} mm` : '';
-      row.append(el('span', 'dname', i === 0 ? 'Today' : dayFmt.format(new Date(d.datetime))), g, el('span', 'drain', rain), el('span', 'dlow', `${Math.round(low)}°`), bar, el('span', 'dhigh', `${Math.round(high)}°`));
+      const amount = precipitation(d);
+      const rain = el('span', 'drain', amount.text); rain.title = amount.title;
+      row.append(el('span', 'dname', i === 0 ? 'Today' : dayFmt.format(new Date(d.datetime))), g, rain, el('span', 'dlow', `${Math.round(low)}°`), bar, el('span', 'dhigh', `${Math.round(high)}°`));
       return row;
     }));
     const dot = n.days.querySelector<HTMLElement>('.dot');

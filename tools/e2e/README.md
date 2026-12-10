@@ -1,5 +1,7 @@
 # Chromium bundle tests
 
+After building, `node tools/e2e/weather.mjs` checks precipitation amounts and probability, related feels-like/UV readings, solar day/night variants, five-minute rendering without extra forecast requests, expandable alerts and clearing, and the compact fog icon and colour across rooms at desktop and mobile widths. Review screenshots are saved under `docs/testing/weather/`; forecasts and active alerts use fixed illustrative fixtures.
+
 After building, `node tools/e2e/home-status.mjs` checks presence/lock/attention ordering, maintenance pills, alert clearing, unavailable lights and read-only contact rows on desktop and Pixel 7. Screenshots are saved under `artifacts/e2e/home-status/`. It uses the same fake backend boundaries described below.
 
 `node tools/e2e/camera-navigation.mjs` checks camera switching, stream/control isolation, selection across rooms, hidden-card navigation and native-details fallback on desktop and Pixel 7. Screenshots are saved under `artifacts/e2e/camera-navigation/`.
