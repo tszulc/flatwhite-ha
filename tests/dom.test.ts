@@ -286,13 +286,37 @@ describe('Home card: an identical update changes no DOM node', async () => {
 
   test('compact weather uses the main weather condition icon and tint in every room', async () => {
     const { card, hass, root } = await setup();
-    for (const [condition, glyph, tint] of [
-      ['fog', 'mdi:weather-fog', '#9aa7b9'],
-      ['snowy-rainy', 'mdi:weather-snowy-rainy', '#9fd4ff'],
-      ['lightning-rainy', 'mdi:weather-lightning-rainy', '#ffcc00'],
-      ['exceptional', 'mdi:alert-circle-outline', '#ff6b5a'],
+    const { weatherLook } = await import('../src/weather');
+    const mdi = await import('@mdi/js');
+    for (const [condition, day, night, tint] of [
+      ['sunny', 'weather-sunny', 'weather-night', '#ffb340'],
+      ['clear-night', 'weather-night', 'weather-night', '#b7c4ff'],
+      ['partlycloudy', 'weather-partly-cloudy', 'weather-night-partly-cloudy', '#ffb340'],
+      ['cloudy', 'weather-cloudy', 'weather-cloudy', '#9aa7b9'],
+      ['fog', 'weather-fog', 'weather-fog', '#9aa7b9'],
+      ['rainy', 'weather-rainy', 'weather-rainy', '#3d9bff'],
+      ['pouring', 'weather-pouring', 'weather-pouring', '#2f7fe0'],
+      ['lightning', 'weather-lightning', 'weather-lightning', '#ffcc00'],
+      ['lightning-rainy', 'weather-lightning-rainy', 'weather-lightning-rainy', '#ffcc00'],
+      ['snowy', 'weather-snowy', 'weather-snowy', '#9fd4ff'],
+      ['snowy-rainy', 'weather-snowy-rainy', 'weather-snowy-rainy', '#9fd4ff'],
+      ['hail', 'weather-hail', 'weather-hail', '#9fd4ff'],
+      ['windy', 'weather-windy', 'weather-windy', '#7fd1c7'],
+      ['windy-variant', 'weather-windy-variant', 'weather-windy-variant', '#7fd1c7'],
+      ['exceptional', 'alert-circle-outline', 'alert-circle-outline', '#ff6b5a'],
     ]) {
+      for (const [hour, name] of [[0, night], [6, night], [7, day], [12, day], [18, day], [19, night], [23, night]] as const) {
+        expect(weatherLook(condition, new Date(2026, 11, 10, hour))).toEqual({ glyph: `mdi:${name}`, tint });
+        const key = 'mdi' + name.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('');
+        expect((mdi as Record<string, string>)[key]?.startsWith('M')).toBe(true);
+      }
+      const hour = new Date().getHours();
+      const glyph = `mdi:${hour < 7 || hour >= 19 ? night : day}`;
       card.hass = { ...hass, states: { ...hass.states, 'weather.home': { ...hass.states['weather.home'], state: condition } } };
+      Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith('Overview'))!.click();
+      const weatherRoot = card.weatherCard.shadowRoot as ShadowRoot;
+      expect(weatherRoot.querySelector('.glyph ha-icon')?.getAttribute('icon')).toBe(glyph);
+      expect((weatherRoot.querySelector('.glyph') as HTMLElement).style.getPropertyValue('--tint')).toBe(tint);
       for (const room of ['kitchen', 'living']) {
         Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith(room === 'kitchen' ? 'Kitchen' : 'Living room'))!.click();
         expect(root.querySelector('.nav-item.active')?.textContent).toContain(room === 'kitchen' ? 'Kitchen' : 'Living room');
@@ -300,6 +324,7 @@ describe('Home card: an identical update changes no DOM node', async () => {
         expect((root.querySelector('.weather-compact') as HTMLElement).style.getPropertyValue('--weather-tint')).toBe(tint);
       }
     }
+    expect(weatherLook('unknown-condition')).toEqual({ glyph: 'mdi:weather-cloudy', tint: '#9aa7b9' });
   });
 
   test('locks show live states after Rooms and confirm locking from the first activity pill', async () => {
