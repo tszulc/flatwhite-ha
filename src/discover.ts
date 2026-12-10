@@ -1,10 +1,12 @@
-import type {CameraConfig,CameraChoice} from './camera';
+import type {CameraConfig} from './camera';
 import type {ModesConfig} from './modes';
 import type {Contact} from './contacts';
 import type {PondConfig} from './pond';
 import type {Hass} from './types';
+import {discoverCameras} from './camera-discovery';
 import {energyFromPreferences,type EnergySettings} from './energy-sources';
 import {STELLANTIS,type CarKey,type TeslaConfig} from './tesla';
+import type {Climate} from './climate';
 
 /**
  * Zero-config: whatever the card's YAML leaves out is filled in from Home Assistant itself.
@@ -18,7 +20,7 @@ export interface Media {entity:string;name:string;room:string;}
 export interface RoomSensor {entity:string;room:string;}
 type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energy'|'camera'|'humidifier'|'pond'|'thermostat';
 /** Select exactly one Home Assistant car device; an unmatched selection never falls back to another car. */
-export interface CarSelection {device:string;}
+export interface CarSelection {device:string;charger?:string;chargers?:Record<string,string>;}
 export interface Discovered {
   contacts?:Contact[];
   room_sensors?:RoomSensor[];
@@ -32,6 +34,9 @@ export interface Discovered {
   pond?:PondConfig;
   camera?:CameraConfig;
   placement?:Partial<Record<Card,string>>;
+  climate?:Climate[];
+  /** A thermometer per room (area id → `sensor.*`), for the room's temperature. */
+  temperatures?:Record<string,string>;
 }
 
 /**
@@ -124,6 +129,17 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection,lightNames?:Readonl
   const media:Media[]=[];
   for(const id of ids){if(!id.startsWith('media_player.')||!visible(id)||onCamera(id))continue;const room=areaOf(id);if(!room)continue;media.push({entity:id,name:shortName(id,room),room});}
   if(media.length)out.media=media;
+
+  // Air conditioners and heat pumps in an area.
+  const climate:Climate[]=[];
+  for(const id of ids){if(!id.startsWith('climate.')||!visible(id))continue;const room=areaOf(id);if(!room)continue;climate.push({entity:id,name:shortName(id,room),room});}
+  if(climate.length)out.climate=climate;
+  // A thermometer per room. One on its own device wins over the reading an air conditioner reports about itself.
+  const climateDevices=new Set(climate.map(c=>reg[c.entity]?.device_id).filter(Boolean));
+  const temperatures:Record<string,string>={};
+  const thermometers=ids.filter(id=>id.startsWith('sensor.')&&visible(id)&&hass.states[id]?.attributes.device_class==='temperature'&&/°[CF]/.test(String(hass.states[id]?.attributes.unit_of_measurement||''))).sort((a,b)=>Number(climateDevices.has(reg[a]?.device_id))-Number(climateDevices.has(reg[b]?.device_id)));
+  for(const id of thermometers){const room=areaOf(id);if(room&&!temperatures[room])temperatures[room]=id;}
+  if(Object.keys(temperatures).length)out.temperatures=temperatures;
   out.tv=media.find(m=>hass.states[m.entity]?.attributes.device_class==='tv')?.entity;
 
   // Appliances, each found by the entities its integration creates.
@@ -160,15 +176,7 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection,lightNames?:Readonl
   }
   // Camera: a Tapo camera (tapo_control) first, for its controls; otherwise any camera, for the live view.
   // Cameras on a device another card already shows are left out: a robot vacuum's map, a 3D printer's chamber camera.
-  const cams=ids.filter(id=>id.startsWith('camera.')&&visible(id)&&!shown.has(reg[id]?.device_id));const tapo=cams.filter(id=>platform(id)==='tapo_control');
-  const seenCameras=new Set<string>();const cameras:CameraChoice[]=[];
-  for(const entity of [...tapo.filter(id=>id.endsWith('_hd_stream')),...tapo,...cams]){
-    const entry=reg[entity],dev=entry?.device_id,key=dev||entity;
-    if(seenCameras.has(key)||entry?.disabled_by||exclude.has(entry?.area_id||device(entity)?.area_id||''))continue;
-    seenCameras.add(key);const d=device(entity),m=/^camera\.(.+)_(hd|sd)_stream$/.exec(entity);
-    const events=dev?ids.filter(id=>id.startsWith('binary_sensor.')&&reg[id]?.device_id===dev&&!reg[id]?.disabled_by&&visible(id)&&(/motion|occupancy|presence/.test(String(hass.states[id]?.attributes.device_class||''))||/motion|person|people|pet|vehicle/.test(id))):[];
-    cameras.push({entity,prefix:platform(entity)==='tapo_control'&&m?m[1]:undefined,name:d?.name_by_user||d?.name||undefined,events:events.length?events:undefined});
-  }
+  const cameras=discoverCameras(hass,exclude).filter(c=>!shown.has(reg[c.entity]?.device_id)&&!exclude.has(reg[c.entity]?.area_id||device(c.entity)?.area_id||''));
   if(cameras.length){out.camera={...cameras[0],...(cameras.length>1?{cameras}:{})};place('camera',cameras[0].entity);}
   const humidifier=ids.find(id=>id.startsWith('humidifier.')&&visible(id)&&hass.states[id]?.attributes.device_class!=='dehumidifier');
   if(humidifier){out.humidifier={entity:humidifier};place('humidifier',humidifier);}
@@ -188,7 +196,7 @@ function run(hass:Hass,exclude:Set<string>,car?:CarSelection,lightNames?:Readonl
   if(Object.keys(placement).length)out.placement=placement;
 
   // Rooms: the areas that have something to show, in Home Assistant's own order (floor by floor when floors are set up).
-  const used=new Set<string>([...lights.map(l=>l.room),...media.map(m=>m.room),...roomSensors.map(s=>s.room),...contacts.flatMap(c=>c.room?[c.room]:[]),...locks.flatMap(l=>l.room?[l.room]:[]),...(out.water_bowl?[out.water_bowl.room]:[]),...Object.values(placement) as string[]]);
+  const used=new Set<string>([...lights.map(l=>l.room),...climate.map(c=>c.room),...cameras.map(c=>areaOf(c.entity)).filter((id):id is string=>!!id),...media.map(m=>m.room),...roomSensors.map(s=>s.room),...contacts.flatMap(c=>c.room?[c.room]:[]),...locks.flatMap(l=>l.room?[l.room]:[]),...(out.water_bowl?[out.water_bowl.room]:[]),...Object.values(placement) as string[]]);
   const level=(a:any)=>{const f=a.floor_id&&floors[a.floor_id];return f?Number(f.level??0):0;};
   const rooms=Object.values(areas).filter((a:any)=>used.has(a.area_id)).sort((a:any,b:any)=>level(a)-level(b)).map((a:any)=>({id:a.area_id as string,name:String(a.name),icon:a.icon||pick(ROOM_ICONS,String(a.name),'mdi:texture-box')}));
   if(rooms.length)out.rooms=rooms;

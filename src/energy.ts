@@ -235,7 +235,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
       ]);
       this.hourly = hourly; this.daily = daily; this.costDaily = costDaily; this.failed = ''; this.dailyFrom = addDays(today, -70);
       // Past windows don't change; refetch the shown one in the background only if it reaches the last few days.
-      const anchor = anchorDay(this.hourly, this.daily, !!this.config.statistics?.length);
+      const anchor = anchorDay(this.hourly, this.daily);
       if (anchor && (this.view !== 'day' || this.offset > 0)) {
         const r = this.shownRange(anchor.day);
         if (r.to > addDays(today, -4)) void this.loadWindow(r.from, r.to, true);
@@ -296,7 +296,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     if (!b || !Number.isFinite(t)) return;
     if (this.selected !== t) { this.selected = t; this.render(); return; }
     if (kind === 'hour') { this.selected = undefined; this.render(); return; }
-    const anchor = anchorDay(this.hourly, this.daily, !!this.config.statistics?.length);
+    const anchor = anchorDay(this.hourly, this.daily);
     if (!anchor) return;
     let back = 0;
     while (addDays(t, back) < anchor.day) back++;
@@ -519,7 +519,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     const n = this.nodes;
     if (!n.card) return;
     this.heldHeight = n.card.offsetHeight;
-    const anchor = anchorDay(this.hourly, this.daily, !!this.config.statistics?.length);
+    const anchor = anchorDay(this.hourly, this.daily);
     const sources = this.config.sources ?? (this.config.statistics?.length ? energyFromPreferences({ device_consumption: [...new Set(this.config.statistics)].map(stat_consumption => ({ stat_consumption })) })?.sources : undefined);
     const enhanced = !this.config.statistics?.length && (!!this.config.flow || !!(sources && (sources.solar.length || sources.discharge.length || sources.charge.length || sources.export.length || sources.devices.length)));
     n.flowHost.hidden = !enhanced;

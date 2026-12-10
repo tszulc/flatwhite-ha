@@ -32,6 +32,7 @@ views:
           - { entity: media_player.sonos_one, name: Sonos One, room: living_room }
           - { entity: media_player.tv, name: TV, room: living_room }
           - { entity: media_player.homepod_mini, name: HomePod mini, room: bedroom }
+        # effects: reduced          # optional: matte panels for weak-GPU tablets (see README)
         tesla: { prefix: my_model_3, name: Model 3 }
         vacuum: vacuum.my_robot
         humidifier: { entity: humidifier.master_bedroom_master_bedroom_humidifier, name: Master bedroom humidifier }
