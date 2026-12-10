@@ -44,8 +44,12 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/flatwhite-home.js --clobber
           else
-            # A version with a "-" (1.5.0-beta.2) is a pre-release: HACS only offers it with "Show beta versions" on.
-            PRE=""; case "$TAG" in *-*) PRE="--prerelease";; esac
+            # Fork releases remain available in HACS without "Show beta versions".
+            PRE=""
+            case "$GITHUB_REPOSITORY:$TAG" in
+              tszulc/flatwhite-ha:*-fork) ;;
+              *:*-*) PRE="--prerelease";;
+            esac
             gh release create "$TAG" dist/flatwhite-home.js --title "Flatwhite ${TAG#v}" --generate-notes $PRE
           fi
       - uses: actions/setup-node@v4
