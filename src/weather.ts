@@ -6,6 +6,7 @@ import glass from './glass.css' with { type: 'text' };
  * Weather: now, the next hours, and the week as temperature-range bars on one shared scale
  * (so a warm day visibly sits to the right of a cold one). Forecasts come from
  * weather.get_forecasts and refresh every 30 minutes or when the entity updates.
+ * Solar icons and the visible hours also refresh every five minutes.
  */
 export interface WeatherConfig { type?: string; entity: string; name?: string; }
 
@@ -58,11 +59,25 @@ function tempColor(t: number) {
   return `rgb(${stops[stops.length - 1][1]})`;
 }
 
-function isNight(when: Date) { const h = when.getHours(); return h < 7 || h >= 19; }
+function isNight(when?: Date, sun?: Entity) {
+  if (sun && ['above_horizon', 'below_horizon'].includes(sun.state)) {
+    if (!when || when.getTime() <= Date.now()) return sun.state === 'below_horizon';
+    const rising = Date.parse(sun.attributes.next_rising);
+    const setting = Date.parse(sun.attributes.next_setting);
+    if (Number.isFinite(rising) && Number.isFinite(setting)) {
+      // The next rise/set can straddle midnight; compare instants, not browser-local hours.
+      const time = when.getTime();
+      return rising < setting ? time < rising || time >= setting : time >= setting && time < rising;
+    }
+    return sun.state === 'below_horizon';
+  }
+  const hour = (when ?? new Date()).getHours();
+  return hour < 7 || hour >= 19;
+}
 
-export function weatherLook(condition = '', when = new Date()) {
+export function weatherLook(condition = '', when?: Date, sun?: Entity) {
   const [day, night, tint] = LOOK[condition] ?? ['mdi:weather-cloudy', 'mdi:weather-cloudy', '#9aa7b9'];
-  return { glyph: isNight(when) ? night : day, tint };
+  return { glyph: isNight(when, sun) ? night : day, tint };
 }
 
 export class FlatwhiteWeatherCard extends HTMLElement {
@@ -87,7 +102,7 @@ export class FlatwhiteWeatherCard extends HTMLElement {
   }
   set hass(value: Hass) { this.data = value; this.update(); }
   get hass() { return this.data as Hass; }
-  connectedCallback() { this.build(); this.update(); if (!this.timer) this.timer = setInterval(() => { this.fetchedAt = 0; this.update(); }, 30 * 60000); }
+  connectedCallback() { this.build(); this.update(); if (!this.timer) this.timer = setInterval(() => this.update(), 5 * 60000); }
   disconnectedCallback() { if (this.timer) clearInterval(this.timer); this.timer = undefined; }
   getCardSize() { return 5; }
 
@@ -172,8 +187,9 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     const validUV = uv != null && String(uv).trim() !== '' && Number.isFinite(Number(uv)) && Number(uv) >= 0;
     const unit = a.temperature_unit || '°C';
     const now = new Date();
+    const sun = this.data?.states['sun.sun'];
     const cond = e.state;
-    const lk = weatherLook(cond, now);
+    const lk = weatherLook(cond, undefined, sun);
     setChildren(n.glyph, lk.glyph, () => [icon(lk.glyph)]);
     setStyleProp(n.glyph, '--tint', lk.tint);
     setText(n.temp, Number.isFinite(Number(a.temperature)) ? `${Math.round(Number(a.temperature))}°` : '–');
@@ -201,11 +217,11 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     // Hours: now plus the next 9.
     const hourFmt = new Intl.DateTimeFormat(this.locale, { hour: '2-digit' });
     const upcoming = this.hourly.filter((h) => new Date(h.datetime).getTime() > now.getTime() - 30 * 60000).slice(0, 10);
-    const hoursKey = JSON.stringify([this.locale, upcoming.map(h => [h.datetime, weatherLook(h.condition, new Date(h.datetime)), precipitation(h, true), h.temperature])]);
+    const hoursKey = JSON.stringify([this.locale, upcoming.map(h => [h.datetime, weatherLook(h.condition, new Date(h.datetime), sun), precipitation(h, true), h.temperature])]);
     setChildren(n.hours, hoursKey, () => upcoming.map((h, i) => {
       const when = new Date(h.datetime);
       const cell = el('div', 'hour');
-      const l = weatherLook(h.condition, when);
+      const l = weatherLook(h.condition, when, sun);
       const g = el('span', 'hglyph'); g.style.setProperty('--tint', l.tint); g.append(icon(l.glyph));
       const amount = precipitation(h, true);
       const rain = el('span', 'rain', amount.text); rain.title = amount.title;

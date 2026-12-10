@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
 // A minimal DOM for this file only; src modules are imported after it exists.
@@ -180,7 +180,7 @@ describe('Electricity card: an identical update changes no DOM node', async () =
 });
 
 describe('Weather card: an identical update changes no DOM node', async () => {
-  const { FlatwhiteWeatherCard } = await import('../src/weather');
+  const { FlatwhiteWeatherCard, weatherLook } = await import('../src/weather');
   const HOUR = 3600000, now = Date.now();
   const hourly = Array.from({ length: 12 }, (_, i) => ({ datetime: new Date(now + i * HOUR).toISOString(), condition: i % 3 ? 'rainy' : 'cloudy', temperature: 8 + i % 4, precipitation: i % 2 ? 0.4 : 0 }));
   const daily = Array.from({ length: 7 }, (_, i) => ({ datetime: new Date(now + i * 24 * HOUR).toISOString(), condition: 'partlycloudy', temperature: 10 + i, templow: 3 + i % 3, precipitation: i }));
@@ -204,6 +204,50 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     expect(root.querySelectorAll('.day').length).toBe(6);
     expect(root.querySelectorAll('.hour').length).toBe(10);
     expect(domChanges(root, () => { card.hass = again(hass); })).toBe(0);
+  });
+  test('uses the sun state now and the upcoming solar events for forecast hours', () => {
+    try {
+      setSystemTime(new Date('2026-12-10T15:00:00Z'));
+      const sun = { entity_id: 'sun.sun', state: 'above_horizon', attributes: { next_rising: '2026-12-11T12:45:00Z', next_setting: '2026-12-10T21:45:00Z' } };
+      for (const [time, night] of [
+        ['2026-12-10T21:44:59Z', false], ['2026-12-10T21:45:00Z', true],
+        ['2026-12-11T01:00:00Z', true], ['2026-12-11T12:44:59Z', true], ['2026-12-11T12:45:00Z', false],
+        ['2026-12-10T16:45:00-05:00', true],
+      ] as const) {
+        expect(weatherLook('partlycloudy', new Date(time), sun).glyph).toBe(night ? 'mdi:weather-night-partly-cloudy' : 'mdi:weather-partly-cloudy');
+      }
+      const overnight = { ...sun, state: 'below_horizon', attributes: { ...sun.attributes, next_setting: '2026-12-11T21:45:00Z' } };
+      expect(weatherLook('sunny', undefined, overnight).glyph).toBe('mdi:weather-night');
+      expect(weatherLook('sunny', new Date('2026-12-11T12:44:59Z'), overnight).glyph).toBe('mdi:weather-night');
+      expect(weatherLook('sunny', new Date('2026-12-11T12:45:00Z'), overnight).glyph).toBe('mdi:weather-sunny');
+      expect(weatherLook('sunny', new Date('2026-12-11T21:45:00Z'), overnight).glyph).toBe('mdi:weather-night');
+      setSystemTime(new Date('2026-06-21T23:00:00Z'));
+      const summer = { ...sun, attributes: { next_rising: '2026-06-22T09:45:00Z', next_setting: '2026-06-22T01:15:00Z' } };
+      expect(weatherLook('sunny', undefined, summer).glyph).toBe('mdi:weather-sunny');
+      expect(weatherLook('sunny', new Date('2026-06-22T01:14:59Z'), summer).glyph).toBe('mdi:weather-sunny');
+      expect(weatherLook('sunny', new Date('2026-06-22T01:15:00Z'), summer).glyph).toBe('mdi:weather-night');
+      expect(weatherLook('clear-night', undefined, summer).glyph).toBe('mdi:weather-night');
+      expect(weatherLook('sunny', undefined, { ...summer, attributes: {} }).glyph).toBe('mdi:weather-sunny');
+      const missingSun = { ...summer, state: 'unavailable', attributes: {} };
+      expect(weatherLook('sunny', new Date(2026, 5, 21, 12), missingSun).glyph).toBe('mdi:weather-sunny');
+    } finally { setSystemTime(); }
+  });
+  test('sun changes update current and hourly icons without refetching forecasts', async () => {
+    const { card, hass, root } = await setup();
+    let requests = 0;
+    const sun = { entity_id: 'sun.sun', state: 'above_horizon', attributes: { next_rising: new Date(now + 18 * HOUR).toISOString(), next_setting: new Date(now + HOUR).toISOString() } };
+    const forecasts = [0.5, 1.5].map(hours => ({ datetime: new Date(now + hours * HOUR).toISOString(), condition: 'partlycloudy', temperature: 4 }));
+    const solarHass = { ...hass, states: { ...hass.states, 'sun.sun': sun, 'weather.home': { ...hass.states['weather.home'], state: 'partlycloudy', last_changed: 'solar' } }, callWS: async (message: any) => { requests++; return { response: { 'weather.home': { forecast: message.service_data.type === 'hourly' ? forecasts : daily } } }; } };
+    card.hass = solarHass; await settle();
+    expect(root.querySelector('.glyph ha-icon')?.getAttribute('icon')).toBe('mdi:weather-partly-cloudy');
+    expect(Array.from(root.querySelectorAll('.hglyph ha-icon'), icon => icon.getAttribute('icon'))).toEqual(['mdi:weather-partly-cloudy', 'mdi:weather-night-partly-cloudy']);
+    expect(domChanges(root, () => { card.hass = again(solarHass); })).toBe(0);
+    sun.state = 'below_horizon'; sun.attributes.next_setting = new Date(now + 25 * HOUR).toISOString();
+    card.hass = again(solarHass); await settle();
+    expect(root.querySelector('.glyph ha-icon')?.getAttribute('icon')).toBe('mdi:weather-night-partly-cloudy');
+    expect(Array.from(root.querySelectorAll('.hglyph ha-icon'), icon => icon.getAttribute('icon'))).toEqual(['mdi:weather-night-partly-cloudy', 'mdi:weather-night-partly-cloudy']);
+    expect(root.querySelector('.dglyph ha-icon')?.getAttribute('icon')).toBe('mdi:weather-partly-cloudy');
+    expect(requests).toBe(2);
   });
   test('shows forecast probability when amounts are missing, and updates hourly percentages', async () => {
     const { card, hass, root } = await setup();
@@ -310,18 +354,19 @@ describe('Home card: an identical update changes no DOM node', async () => {
         const key = 'mdi' + name.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('');
         expect((mdi as Record<string, string>)[key]?.startsWith('M')).toBe(true);
       }
-      const hour = new Date().getHours();
-      const glyph = `mdi:${hour < 7 || hour >= 19 ? night : day}`;
-      card.hass = { ...hass, states: { ...hass.states, 'weather.home': { ...hass.states['weather.home'], state: condition } } };
-      Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith('Overview'))!.click();
-      const weatherRoot = card.weatherCard.shadowRoot as ShadowRoot;
-      expect(weatherRoot.querySelector('.glyph ha-icon')?.getAttribute('icon')).toBe(glyph);
-      expect((weatherRoot.querySelector('.glyph') as HTMLElement).style.getPropertyValue('--tint')).toBe(tint);
-      for (const room of ['kitchen', 'living']) {
-        Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith(room === 'kitchen' ? 'Kitchen' : 'Living room'))!.click();
-        expect(root.querySelector('.nav-item.active')?.textContent).toContain(room === 'kitchen' ? 'Kitchen' : 'Living room');
-        expect(root.querySelector('.weather-compact ha-icon')?.getAttribute('icon')).toBe(glyph);
-        expect((root.querySelector('.weather-compact') as HTMLElement).style.getPropertyValue('--weather-tint')).toBe(tint);
+      for (const state of ['above_horizon', 'below_horizon']) {
+        const glyph = `mdi:${state === 'below_horizon' ? night : day}`;
+        card.hass = { ...hass, states: { ...hass.states, 'sun.sun': { entity_id: 'sun.sun', state, attributes: {} }, 'weather.home': { ...hass.states['weather.home'], state: condition } } };
+        Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith('Overview'))!.click();
+        const weatherRoot = card.weatherCard.shadowRoot as ShadowRoot;
+        expect(weatherRoot.querySelector('.glyph ha-icon')?.getAttribute('icon')).toBe(glyph);
+        expect((weatherRoot.querySelector('.glyph') as HTMLElement).style.getPropertyValue('--tint')).toBe(tint);
+        for (const room of ['kitchen', 'living']) {
+          Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith(room === 'kitchen' ? 'Kitchen' : 'Living room'))!.click();
+          expect(root.querySelector('.nav-item.active')?.textContent).toContain(room === 'kitchen' ? 'Kitchen' : 'Living room');
+          expect(root.querySelector('.weather-compact ha-icon')?.getAttribute('icon')).toBe(glyph);
+          expect((root.querySelector('.weather-compact') as HTMLElement).style.getPropertyValue('--weather-tint')).toBe(tint);
+        }
       }
     }
     expect(weatherLook('unknown-condition')).toEqual({ glyph: 'mdi:weather-cloudy', tint: '#9aa7b9' });

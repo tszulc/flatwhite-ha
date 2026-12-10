@@ -12,7 +12,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 1000 }, timezoneId: 'America/Toronto', locale: 'en-CA' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.clock.setFixedTime(new Date('2026-12-10T15:00:00Z'));
+    await page.clock.install({ time: new Date('2026-12-10T15:00:00Z') });
     await page.goto(`${server.url}/?nolens`);
     await page.waitForFunction(() => window.harness?.ready);
     for (const probability of [false, true]) {
@@ -24,6 +24,7 @@ try {
         card.setAttribute('appearance', 'dark');
         card.setConfig({ entity: 'weather.london_forecast' });
         const states = {
+          'sun.sun': { entity_id: 'sun.sun', state: 'above_horizon', attributes: { next_rising: '2026-12-11T12:45:00Z', next_setting: '2026-12-10T21:45:00Z' } },
           'weather.london_forecast': { entity_id: 'weather.london_forecast', state: 'fog', attributes: { temperature: -0.9, temperature_unit: '°C', wind_speed: 4, wind_bearing: 95, wind_speed_unit: 'km/h', humidity: 100 } },
           'sensor.london_uv_index': { entity_id: 'sensor.london_uv_index', state: '1', attributes: {} },
         };
@@ -40,6 +41,8 @@ try {
       await card.locator('.day').first().waitFor();
       assert.equal(await card.locator('.day').nth(1).locator('.drain').textContent(), probability ? '60%' : '3 mm');
       assert.equal(await card.locator('[title="UV index"]').textContent(), 'UV 1');
+      assert.equal(await card.locator('.hglyph ha-icon').nth(6).getAttribute('icon'), 'mdi:weather-partly-cloudy');
+      assert.equal(await card.locator('.hglyph ha-icon').nth(7).getAttribute('icon'), 'mdi:weather-night-partly-cloudy');
       await card.screenshot({ path: `${output}/${probability ? 'precipitation-probability' : 'precipitation-amount'}-${width}.png` });
     }
     await page.evaluate(() => {
@@ -56,10 +59,37 @@ try {
       assert.equal(await home.locator('.weather-compact ha-icon').evaluate(icon => getComputedStyle(icon).color), 'rgb(154, 167, 185)');
     }
     await home.locator('.weather-compact').screenshot({ path: `${output}/compact-fog-${width}.png`, animations: 'disabled' });
+    for (const state of ['below_horizon', 'above_horizon']) {
+      await home.evaluate((home, state) => {
+        const hass = window.weatherFixture;
+        home.hass = { ...hass, states: { ...hass.states, 'sun.sun': { ...hass.states['sun.sun'], state }, 'weather.london_forecast': { ...hass.states['weather.london_forecast'], state: 'partlycloudy' } } };
+      }, state);
+      assert.equal(await home.locator('.weather-compact ha-icon').getAttribute('icon'), state === 'below_horizon' ? 'mdi:weather-night-partly-cloudy' : 'mdi:weather-partly-cloudy');
+    }
+    await page.evaluate(() => {
+      document.body.replaceChildren();
+      window.weatherRequests = 0;
+      const card = document.createElement('flatwhite-weather-card');
+      card.setConfig({ entity: 'weather.london_forecast' });
+      document.body.append(card);
+      card.hass = { ...window.weatherFixture, callWS: async message => {
+        window.weatherRequests++;
+        const forecast = message.service_data.type === 'hourly' ? [
+          { datetime: '2026-12-10T14:45:00Z', condition: 'sunny', temperature: 1 },
+          { datetime: '2026-12-10T15:45:00Z', condition: 'sunny', temperature: 3 },
+        ] : [];
+        return { response: { 'weather.london_forecast': { forecast } } };
+      } };
+    });
+    const refreshing = page.locator('flatwhite-weather-card');
+    await refreshing.locator('.hour').nth(1).waitFor();
+    await page.clock.fastForward(20 * 60000);
+    assert.equal(await refreshing.locator('.hour').count(), 1, 'Standalone card refreshes before the old 30-minute interval');
+    assert.equal(await page.evaluate(() => window.weatherRequests), 2, 'Rendering does not increase forecast polling');
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('Weather: amount, probability, related UV, and compact fog icon/tint passed at desktop and mobile widths.');
+  console.log('Weather: precipitation, UV, solar day/night icons, room navigation, and five-minute refresh passed at desktop and mobile widths.');
 } finally {
   await browser.close();
   await server.close();
