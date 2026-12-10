@@ -60,6 +60,11 @@ function tempColor(t: number) {
 
 function isNight(when: Date) { const h = when.getHours(); return h < 7 || h >= 19; }
 
+export function weatherLook(condition = '', when = new Date()) {
+  const [day, night, tint] = LOOK[condition] ?? ['mdi:weather-cloudy', 'mdi:weather-cloudy', '#9aa7b9'];
+  return { glyph: isNight(when) ? night : day, tint };
+}
+
 export class FlatwhiteWeatherCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
   private config: WeatherConfig = { entity: '' };
@@ -153,11 +158,6 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     this.render();
   }
 
-  private look(condition = '', when = new Date()) {
-    const [day, night, tint] = LOOK[condition] ?? ['mdi:weather-cloudy', 'mdi:weather-cloudy', '#9aa7b9'];
-    return { glyph: isNight(when) ? night : day, tint };
-  }
-
   private render() {
     const n = this.nodes;
     const e = this.entity;
@@ -173,7 +173,7 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     const unit = a.temperature_unit || '°C';
     const now = new Date();
     const cond = e.state;
-    const lk = this.look(cond, now);
+    const lk = weatherLook(cond, now);
     setChildren(n.glyph, lk.glyph, () => [icon(lk.glyph)]);
     setStyleProp(n.glyph, '--tint', lk.tint);
     setText(n.temp, Number.isFinite(Number(a.temperature)) ? `${Math.round(Number(a.temperature))}°` : '–');
@@ -201,11 +201,11 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     // Hours: now plus the next 9.
     const hourFmt = new Intl.DateTimeFormat(this.locale, { hour: '2-digit' });
     const upcoming = this.hourly.filter((h) => new Date(h.datetime).getTime() > now.getTime() - 30 * 60000).slice(0, 10);
-    const hoursKey = JSON.stringify([this.locale, upcoming.map(h => [h.datetime, this.look(h.condition, new Date(h.datetime)), precipitation(h, true), h.temperature])]);
+    const hoursKey = JSON.stringify([this.locale, upcoming.map(h => [h.datetime, weatherLook(h.condition, new Date(h.datetime)), precipitation(h, true), h.temperature])]);
     setChildren(n.hours, hoursKey, () => upcoming.map((h, i) => {
       const when = new Date(h.datetime);
       const cell = el('div', 'hour');
-      const l = this.look(h.condition, when);
+      const l = weatherLook(h.condition, when);
       const g = el('span', 'hglyph'); g.style.setProperty('--tint', l.tint); g.append(icon(l.glyph));
       const amount = precipitation(h, true);
       const rain = el('span', 'rain', amount.text); rain.title = amount.title;
@@ -226,7 +226,7 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     setChildren(n.days, daysKey, () => days.map((d, i) => {
       const when = new Date(d.datetime);
       const row = el('div', 'day');
-      const l = this.look(d.condition, new Date(when.setHours(12)));
+      const l = weatherLook(d.condition, new Date(when.setHours(12)));
       const g = el('span', 'dglyph'); g.style.setProperty('--tint', l.tint); g.append(icon(l.glyph));
       const low = d.templow ?? d.temperature ?? 0;
       const high = d.temperature ?? 0;

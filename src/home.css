@@ -107,7 +107,7 @@ h1 { font-size: 40px; font-weight: 700; letter-spacing: -.035em; line-height: 1.
   padding: 10px 16px 10px 12px; border-radius: 22px; color: var(--fg);
 }
 @media (hover: hover) { .weather-compact:hover:not(:disabled) { background: var(--glass-strong); } }
-.weather-compact ha-icon { --mdc-icon-size: 26px; color: var(--active); filter: drop-shadow(0 2px 6px var(--glow)); }
+.weather-compact ha-icon { --mdc-icon-size: 26px; color: var(--weather-tint); filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--weather-tint) 55%, transparent)); }
 .weather-temperature { font-size: 22px; font-weight: 600; letter-spacing: -.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .weather-description { grid-column: 1 / -1; color: var(--muted); font-size: 12px; margin-top: 2px; white-space: nowrap; }
 

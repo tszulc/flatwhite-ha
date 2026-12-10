@@ -284,6 +284,24 @@ describe('Home card: an identical update changes no DOM node', async () => {
     return { card, hass, root: card.shadowRoot as ShadowRoot };
   };
 
+  test('compact weather uses the main weather condition icon and tint in every room', async () => {
+    const { card, hass, root } = await setup();
+    for (const [condition, glyph, tint] of [
+      ['fog', 'mdi:weather-fog', '#9aa7b9'],
+      ['snowy-rainy', 'mdi:weather-snowy-rainy', '#9fd4ff'],
+      ['lightning-rainy', 'mdi:weather-lightning-rainy', '#ffcc00'],
+      ['exceptional', 'mdi:alert-circle-outline', '#ff6b5a'],
+    ]) {
+      card.hass = { ...hass, states: { ...hass.states, 'weather.home': { ...hass.states['weather.home'], state: condition } } };
+      for (const room of ['kitchen', 'living']) {
+        Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith(room === 'kitchen' ? 'Kitchen' : 'Living room'))!.click();
+        expect(root.querySelector('.nav-item.active')?.textContent).toContain(room === 'kitchen' ? 'Kitchen' : 'Living room');
+        expect(root.querySelector('.weather-compact ha-icon')?.getAttribute('icon')).toBe(glyph);
+        expect((root.querySelector('.weather-compact') as HTMLElement).style.getPropertyValue('--weather-tint')).toBe(tint);
+      }
+    }
+  });
+
   test('locks show live states after Rooms and confirm locking from the first activity pill', async () => {
     const { card, hass, root } = await setup();
     const calls: unknown[] = [];
