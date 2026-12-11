@@ -150,6 +150,15 @@ and the cards pick them up. Transparent PNG or WebP cut-outs look best. Any file
 | `coffee-<model>-<finish>.webp` | Coffee card, e.g. `coffee-micra-cream.webp` (models `micra`, `mini`, `mini-r`) |
 | `wordmark-<model>.svg`, `la-marzocco.svg` | Optional logos on the coffee card (used as masks, so any single-colour SVG works) |
 
+**Photos by model.** Speakers, screens and lights also look for a photo of their own model, named after the maker (the first word of the manufacturer in Home Assistant's device page) and the model, lower case with dashes. A model's photo wins over the generic one above; without either the tile keeps its icon.
+
+| Device in Home Assistant | File |
+| --- | --- |
+| Sonos · Ray | `sonos-ray.webp` |
+| Apple · HomePod Mini | `apple-homepod-mini.webp` |
+| Signify Netherlands B.V. · Hue color lamp | `signify-hue-color-lamp.webp` (shown in the light tile's button) |
+| Shelly · Shelly Plug S Gen3 | `shelly-shelly-plug-s-gen3.webp` |
+
 To keep the photos somewhere else, set `photos: /local/your/folder` on the card.
 
 ## What it finds on its own
@@ -161,6 +170,7 @@ With no options at all, Flatwhite reads your Home Assistant setup:
 | Rooms | Your **areas** (in floor order when you use floors). Only areas with something to show get a page. |
 | Lights | Every light that has an area, named without the room ("Living room Sofa lamp" becomes "Sofa lamp"). Hidden lights and light groups are skipped. |
 | Listening and TV | Media players that have an area. One that reports itself as a TV gets the TV card. |
+| Climate | Air conditioners and heat pumps (`climate.*`) that have an area. Devices with a target range get separate heating and cooling setpoints. Each room's temperature comes from a temperature sensor in that area, else from the air conditioner there. |
 | Weather | Your forecast (`weather.forecast_home`, or the first weather entity). Environment Canada adds related feels-like/UV readings and expandable weather alerts. |
 | Coffee | The La Marzocco integration's main switch. |
 | Car | Tesla Fleet, Teslemetry or Tessie (any `sensor.…_battery_range`), or Stellantis Vehicles (matched by translation key, so any language). |
@@ -208,6 +218,7 @@ exclude:                        # entities or areas to leave out of what it find
   - light.christmas_tree
   - garage
 # discover: false               # turn finding things off and use only what's written here
+# effects: reduced              # matte panels: no backdrop blur, lens, moving light or soft shadows, for weak-GPU tablets
 name: Alex                      # greeting; defaults to your HA user's first name
 weather: weather.forecast_home
 coffee:
@@ -218,6 +229,10 @@ rooms:                          # ids are your area ids, so lights it finds land
 lights:
   - { entity: light.sofa_lamp, name: Sofa lamp, room: living_room, icon: mdi:floor-lamp-outline }
   - { entity: light.wardrobe, name: Wardrobe, room: hallway, door: binary_sensor.wardrobe_door }   # optional door sensor on the tile
+climate:                        # air conditioners: power, Heat / Cool / Auto and the target
+  - { entity: climate.bedroom_ac, name: AC, room: bedroom }
+temperatures:                   # a thermometer per room, shown in Rooms and on the room page
+  bedroom: sensor.bedroom_temperature
 lights_grouping: room           # overview Lights card: a heading and an all on / off button per room
 media:
   - { entity: media_player.sonos_one, name: Sonos One, room: living_room }
@@ -232,7 +247,7 @@ humidifier:
   # mist_output: select.master_bedroom_humidifier_mist_output
   # mist_temperature: select.master_bedroom_humidifier_mist_temperature
   # water_tank_empty: binary_sensor.master_bedroom_humidifier_water_tank_empty
-camera: { entity: camera.garden_hd_stream, prefix: garden }   # prefix: Tapo controls (switch.garden_privacy …); leave out for live view only
+camera: { entity: camera.garden_hd_stream }  # Tapo controls/name inferred from its device; prefix-only also works
 printer: { prefix: p1s_01p00a000000000 }   # Bambu Lab entity prefix, e.g. sensor.p1s_…_print_status
 network:
   ping: binary_sensor.1_1_1_1   # Ping integration (enable its round-trip and packet-loss sensors)
@@ -279,6 +294,17 @@ photos: /local/flatwhite-home/photos
 
 The humidifier discovers mist output, mist temperature, and water-tank status from entities on its own device. Discovery matches translation keys or entity ID suffixes (`mist_output`, `mist_temperature`, `water_tank_empty`), and NOMA iQ registry identifiers even after entity renames. Disabled entities and ambiguous matches are skipped. Optional `mist_output`, `mist_temperature`, and `water_tank_empty` entity IDs override discovery; an empty string hides that control or tank status. Without registry access, explicit mappings still work. Mist output and temperature use dropdowns populated from their select entities. Water-tank status appears beside the main status as `Empty` or `Full`, with an empty tank highlighted; unknown, unavailable, or missing tank states are omitted. Current humidity uses `sensor.thermostat_humidity` when present, falling back to the humidifier’s own reading when that sensor is absent. Missing or unavailable readings are shown explicitly.
 
+### Reduced effects
+
+Backdrop blur, the lens and the soft shadows are re-rasterised on every scroll frame, which makes some tablets (weak GPUs, the Android Companion app) scroll like a slideshow. For those, set `effects: reduced`:
+
+```yaml
+type: custom:flatwhite-home-card
+effects: reduced
+```
+
+Panels turn matte: no backdrop blur or lens, flat edges instead of the layered shadows, no moving light and no entrance blur, on the overview and inside every appliance card. Readings and controls are unchanged. Leave it out for the full glass.
+
 ### Choosing a car
 
 When discovery finds several cars, the Car card shows a tab for each. Tap a car name or swipe horizontally across the photo or stats to switch. Each car keeps its own readings, picture, controls and pending commands. Keyboard users can move between tabs with the arrow keys, Home and End. Swiping across action buttons does not switch cars.
@@ -295,7 +321,50 @@ In Home Assistant, open **Settings → Devices & services → Devices**, open th
 
 This works with Stellantis Vehicles and the supported Tesla integrations. The currently selected car supplies the readings, picture, controls and “Happening now” capsule. The initial car determines the card’s discovered room placement; switching cars keeps the card in that room. `exclude` still applies. If the device is missing or has no supported battery/range entity, the car card is omitted rather than choosing a different car. An explicit `car.device` takes priority over `tesla` and the older `car_battery` / `car_charging` options, and works even with `discover: false`.
 
-Leave out `car` to open the first discovered car, with the other cars available in the tabs. A single discovered car has no switcher. An explicit `tesla: { prefix: … }` configuration continues to show one car. Each dashboard can choose its own initial car. If an integration uses a VIN as the default device name, the model is shown instead; a name you set in Home Assistant is always respected.
+Leave out `car` to open the first discovered car, with the other cars available in the tabs. A single discovered car has no switcher. An explicit `tesla: { prefix: … }` configuration continues to show one car. Each dashboard can choose its own initial car. If an integration uses a VIN as the default device name, the model is shown instead; a name you set in Home Assistant is always respected. Expired charging finish times are hidden. When HA reports telemetry timestamps at least an hour old, the card shows their age and labels charging as last reported. These timestamps reflect receipt by HA, so upstream integrations may still cache older data.
+
+
+### Live wallbox status
+
+A wallbox power sensor can keep charging visible while the car’s own telemetry is old. The card adds **Charging · 10.2 kW (wallbox)** without changing the car’s battery, range, finish estimate or data age. The charging capsule and animation also follow the matched wallbox. More than 100 W is treated as charging; standby/zero is not. Car controls still send commands to the car, not the wallbox.
+
+For shared charging, Flatwhite uses `energy.flow.charger` or a clearly identified EV device from Energy settings with an available W/kW power sensor. Automatic matching requires exactly one car reporting connected, every other car reporting disconnected, and one unassigned wallbox. Unknown connection states, two connected cars or multiple wallboxes are left unassociated. Stale connection reports can therefore require an explicit choice.
+
+To bind a wallbox to one car, independently of tab selection:
+
+```yaml
+car:
+  device: YOUR_HOME_ASSISTANT_DEVICE_ID
+  charger: sensor.wallbox_power
+```
+
+For separate wallboxes per car, keep `device` as the initial car and use:
+
+```yaml
+car:
+  device: FIRST_CAR_DEVICE_ID
+  chargers:
+    FIRST_CAR_DEVICE_ID: sensor.driveway_wallbox_power
+    SECOND_CAR_DEVICE_ID: sensor.garage_wallbox_power
+```
+
+A wallbox explicitly assigned to a car is reserved for it; assigning the same sensor to two cars is ambiguous and displays neither association. For a standalone car card, `charger: sensor.wallbox_power` is also supported. Unavailable/offline or non-power sensors fall back to the existing car-only display. Power follows the wallbox entity’s availability; an unchanged reading is not rejected merely because [HA’s `last_updated` timestamp stays unchanged](https://www.home-assistant.io/docs/configuration/state_object/). It never refreshes the car’s telemetry age.
+
+### Multiple cameras
+
+All discovered camera devices appear in tabs, with horizontal swipes over the live view to switch. Only the visible camera streams. To select cameras explicitly, use a list; choose `camera_layout: grid` to display them together, with each stream paused offscreen:
+
+```yaml
+camera:
+  - entity: camera.garden_hd_stream
+  - prefix: driveway
+    room: garage  # optional room/HA area ID override
+camera_layout: grid  # omit for tabs
+```
+
+A single `{ entity: ... }`, `{ prefix: ... }` or `{ entity: ..., prefix: ... }` remains supported. Tapo controls and the device name are inferred from Home Assistant’s entity/device registry when available. Generic cameras keep a live view. The overview includes every configured camera. Each room page shows only its cameras, using the entity area first, then the device area. Set a per-camera `room` to override that assignment, or `room: none` to keep it on the overview only. A legacy `placement.camera` override still moves cameras together unless a camera has its own `room`. Overview and room tab selections are remembered independently. Printer and vacuum cameras stay with their respective cards.
+
+In **Customise**, the Lights overlay includes **Group lights by room**, with an immediate preview and the same Done/Cancel behavior as other settings.
 
 
 ### Solar, battery and EV energy
@@ -310,6 +379,8 @@ energy:
   flow:
     solar: sensor.solar_power       # W or kW, positive generation
     battery: sensor.battery_power   # W or kW, positive discharge / negative charge
+    battery_invert: false          # true if your sensor is positive while charging (e.g. EcoFlow)
+    battery_charge_source: auto    # auto | solar | grid
     battery_level: sensor.battery_soc  # percent
     charger: sensor.wallbox_power   # W or kW
 ```
@@ -318,7 +389,7 @@ You can omit `statistic` here: discovery fills it and all source statistics from
 
 Missing live readings show **Unavailable**. Home power uses an available home-power sensor from Energy settings, or estimates the balance when grid, solar and battery powers are available. Battery SOC can still be displayed when battery power is unavailable. For several batteries, use `battery_level` to select a meaningful combined SOC sensor; an unweighted average is not shown. Reload the page after changing Energy settings.
 
-History follows the grid meter’s latest reported day, so delayed meters remain supported. Home consumption and estimated self-sufficiency are shown only when the configured sources have matching hourly readings. Individual source totals can still be displayed while waiting for matching readings. Self-sufficiency estimates independence from direct grid import during the selected period, not the renewable origin of energy stored in a battery. Flow motion pauses offscreen and respects reduced-motion settings.
+History opens the grid meter’s latest reported day, including today when readings exist. ESB in Ireland reports through yesterday, so its history stays on yesterday while live power can still come from a separate sensor. Home consumption and estimated self-sufficiency require matching hourly readings. Leading gaps before a solar source’s first reading are treated as zero and labelled as an estimate; missing grid readings, interior gaps and trailing gaps are never filled. Individual source totals can still be displayed while waiting for matching readings. Self-sufficiency estimates independence from direct grid import during the selected period, not the renewable origin of energy stored in a battery. Flow arrows point toward consumers. With `battery_charge_source: auto` (the default), a direct solar-to-battery path appears when solar is generating, the battery is charging, and the grid is idle or exporting. Set `solar` for installations where solar feeds the battery directly, even while the house imports from the grid. The direct path uses up to the measured solar power, and any remaining charge is shown via Home. Set `grid` to always show charging via Home. This option affects the live diagram only. Flow motion pauses offscreen and respects reduced-motion settings.
 
 Schema and sign conventions were checked against [Home Assistant’s Energy types](https://github.com/home-assistant/frontend/blob/dev/src/data/energy.ts) and [power distribution](https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/cards/energy/hui-power-sankey-card.ts).
 
@@ -327,8 +398,11 @@ Schema and sign conventions were checked against [Home Assistant’s Energy type
 ```bash
 bun install
 bun run check   # type-check
+bun run test    # unit/DOM tests with the required timezone
 bun run build   # dist/flatwhite-home.js
 ```
+
+The [Chromium harness](tools/e2e/README.md) exercises the built bundle. After publishing, [verify the HACS, npm and CDN downloads](tools/release/README.md) against that build.
 
 Everything is plain web components with shadow DOM. There's no framework, and the only runtime dependency is Home Assistant itself. The shared glass material lives in `src/glass.css`, and the moving light in `src/light.ts`.
 

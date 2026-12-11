@@ -50,15 +50,15 @@ describe('overviewOrder', () => {
 
 describe('default overview order', () => {
   test('places locks after rooms and keeps the remaining default order', () => {
-    expect(CARD_KEYS).toEqual(['weather', 'rooms', 'locks', 'thermostat', 'media', 'coffee', 'tv', 'lights', 'network', 'dishwasher', 'tesla', 'vacuum', 'printer', 'camera', 'humidifier', 'pond', 'modes', 'energy']);
+    expect(CARD_KEYS).toEqual(['weather', 'rooms', 'locks', 'thermostat', 'media', 'coffee', 'tv', 'lights', 'network', 'climate', 'dishwasher', 'tesla', 'vacuum', 'printer', 'camera', 'humidifier', 'pond', 'modes', 'energy']);
   });
   test("matches home.css's `.bento > … { order }` rules, ties broken by the order home.ts appends the cards", () => {
     const css = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
     const selector: Record<CardKey, string> = {
-      thermostat: 'flatwhite-thermostat-card', weather: 'flatwhite-weather-card', rooms: '.rooms-card', locks: '.locks-card', coffee: 'flatwhite-coffee-card', media: '.media-card', lights: '.lights-section', tv: 'flatwhite-tv-card',
+      thermostat: 'flatwhite-thermostat-card', weather: 'flatwhite-weather-card', rooms: '.rooms-card', locks: '.locks-card', coffee: 'flatwhite-coffee-card', media: '.media-card', lights: '.lights-section', climate: '.climate-section', tv: 'flatwhite-tv-card',
       dishwasher: 'flatwhite-dishwasher-card', tesla: 'flatwhite-tesla-card', vacuum: 'flatwhite-vacuum-card', printer: 'flatwhite-printer-card', network: 'flatwhite-network-card', energy: 'flatwhite-energy-card', camera: 'flatwhite-camera-card', humidifier: 'flatwhite-humidifier-card', pond: 'flatwhite-pond-card', modes: 'flatwhite-modes-card',
     };
-    const appended: CardKey[] = ['weather', 'rooms', 'locks', 'thermostat', 'coffee', 'media', 'lights', 'tv', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'camera', 'humidifier', 'pond', 'modes', 'energy'];
+    const appended: CardKey[] = ['weather', 'rooms', 'locks', 'thermostat', 'coffee', 'media', 'lights', 'climate', 'tv', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'camera', 'humidifier', 'pond', 'modes', 'energy'];
     const rank = (k: CardKey) => {
       const m = css.match(new RegExp(`(?:^|[\\s}])\\.bento > ${selector[k].replace('.', '\\.')} \\{ order: (\\d+)`, 'm'));
       expect(m).not.toBeNull();
@@ -99,6 +99,14 @@ test('withoutHidden', () => {
 const T = 'custom:flatwhite-home-card';
 
 describe('applyEdits', () => {
+  test('groups lights and restores the default without retaining an override', () => {
+    const base = { type: T, lights: [{ entity: 'light.desk' }], placement: { printer: 'office' } };
+    const grouped = applyEdits(base, [{ kind: 'lightsGrouping', grouping: 'room' }]);
+    expect(grouped.lights_grouping).toBe('room');
+    expect(base).not.toHaveProperty('lights_grouping');
+    expect(applyEdits(grouped, [{ kind: 'lightsGrouping' }])).toEqual(base);
+    expect(applyEdits(grouped, [{ kind: 'roomName', id: 'office', name: 'Study' }]).lights_grouping).toBe('room');
+  });
   test('sets orders and names', () => {
     const out = applyEdits({ type: T, name: 'X' }, [{ kind: 'roomOrder', order: ['b', 'a'] }, { kind: 'roomName', id: 'a', name: 'A2' }]);
     expect(out.customise.rooms.order).toEqual(['b', 'a']);
@@ -205,6 +213,11 @@ describe('customiseYaml', () => {
     expect(y).toContain('- a');
     expect(y).toContain('printer: none');
     expect(y).not.toContain('type:');
+  });
+  test('includes grouping and explicitly clears it in a YAML fallback', () => {
+    expect(customiseYaml({ lights_grouping: 'room' })).toBe('lights_grouping: room\n');
+    expect(customiseYaml({}, [{ kind: 'lightsGrouping' }])).toBe('lights_grouping: null\n');
+    expect(customiseYaml({})).toBe('');
   });
   test('quotes strings that need it', () => {
     const y = customiseYaml({ customise: { rooms: { names: { a: 'Mum: Dad', b: '#hash', c: 'yes' } } } });

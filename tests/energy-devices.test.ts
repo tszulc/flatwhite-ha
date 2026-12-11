@@ -43,11 +43,11 @@ test('aggregates available changes once per meter without inventing missing read
   expect(requested).toEqual(['sensor.tv','sensor.pond']); expect(result.map((p:any)=>p.start)).toEqual([1000,3000,4000]);
   expect(result[0].change).toBeCloseTo(0.3); expect(result[1].change).toBe(0.4); expect(result[2].change).toBe(0);
 });
-test('device mode prefers its newest partial or zero-use day without changing delayed grid meters', () => {
+test('device and grid views prefer the newest reported day, with a complete-day opt-out', () => {
   const previous=new Date(2026,11,3).getTime(), latest=new Date(2026,11,5).getTime(), hour=3600000;
   const hours=(day:number,n:number,kwh:number)=>Array.from({length:n},(_,i)=>({start:day+i*hour,change:kwh}));
   for(const value of [0,0.02]){const hourly=[...hours(previous,24,0.1),...hours(latest,12,value)];
-    expect(anchorDay(hourly,[])?.day).toBe(previous);expect(anchorDay(hourly,[],true)).toEqual({day:latest,complete:false});}
+    expect(anchorDay(hourly,[])?.day).toBe(latest);expect(anchorDay(hourly,[],false)?.day).toBe(previous);expect(anchorDay(hourly,[],true)).toEqual({day:latest,complete:false});}
 });
 test('device-only totals are labelled and do not show a whole-home flow diagram or comparisons', () => {
   const card=document.createElement('fw-energy-devices-test') as any;
