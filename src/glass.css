@@ -146,10 +146,10 @@
 }
 
 /* Wells, chips and segmented groups: glass on glass, lighter and flatter. */
-.chip, .program, .app, .modes, .options, .source, .secondary, .segmented {
+.chip, .program, .app, .modes, .options, .secondary, .segmented {
   box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low);
 }
-.chip, .program, .app, .source, .secondary { background: var(--well); }
+.chip, .program, .app, .secondary { background: var(--well); }
 .program, .app, .chip { border-radius: 999px; }
 @media (hover: hover) { .program:hover:not(:disabled), .app:hover:not(:disabled), .secondary:hover:not(:disabled) { background: var(--well-hover); } }
 .program.selected, .app.selected {
@@ -160,7 +160,36 @@
 .options { border-radius: 24px; }
 .mode, .option { border-radius: 999px; }
 .mode.selected, .option.selected { background: var(--raised); color: var(--fg); box-shadow: inset 0 1px 0 var(--rim-soft), 0 4px 12px -6px var(--drop); }
-.source { border-radius: 999px; }
+
+/* Pill dropdowns: glass on glass, consistent across every card. */
+.source,
+:is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low);
+}
+.source:not(:disabled),
+:is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select:not(:disabled) {
+  cursor: pointer;
+}
+.source option,
+:is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select option {
+  background: var(--primary-fg);
+  color: var(--fg);
+}
+@media (hover: hover) {
+  .source:hover:not(:disabled),
+  :is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select:hover:not(:disabled) {
+    background: var(--well-hover);
+  }
+}
 
 /* Round glass buttons. */
 .round, .power, .icon-button {
@@ -200,7 +229,8 @@ h2 { letter-spacing: -.022em; }
 ::selection { background: var(--active); color: var(--active-fg); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .round, .power, .icon-button, .chip, .program, .app, .option, .mode, .primary, .secondary {
+  .round, .power, .icon-button, .chip, .program, .app, .option, .mode, .primary, .secondary, .source,
+  :is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select {
     transition: background-color .25s cubic-bezier(.2, .8, .2, 1), color .25s, box-shadow .35s cubic-bezier(.2, .8, .2, 1), transform .2s;
   }
   button:active:not(:disabled) { transform: scale(.96); }

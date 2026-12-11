@@ -66,8 +66,8 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .volume-label { width: 38px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 
 .source {
-  width: 100%; border: 0; border-radius: 14px; padding: 10px 12px;
-  background: var(--well); color: var(--fg); font-size: 13px; font-weight: 600;
+  width: 100%; min-height: 44px; border: 0; border-radius: 999px; padding: 8px 12px;
+  background: var(--well); color: var(--fg); font-size: 14px;
 }
 .source[hidden] { display: none; }
 
