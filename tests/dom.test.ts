@@ -481,22 +481,24 @@ describe('Home card: an identical update changes no DOM node', async () => {
       ['exceptional', 'alert-circle-outline', 'alert-circle-outline', '#ff6b5a'],
     ]) {
       for (const [hour, name] of [[0, night], [6, night], [7, day], [12, day], [18, day], [19, night], [23, night]] as const) {
-        expect(weatherLook(condition, new Date(2026, 11, 10, hour))).toEqual({ glyph: `mdi:${name}`, tint });
+        const expectedTint = name === night && day !== night ? '#b7c4ff' : tint;
+        expect(weatherLook(condition, new Date(2026, 11, 10, hour))).toEqual({ glyph: `mdi:${name}`, tint: expectedTint });
         const key = 'mdi' + name.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('');
         expect((mdi as Record<string, string>)[key]?.startsWith('M')).toBe(true);
       }
       for (const state of ['above_horizon', 'below_horizon']) {
         const glyph = `mdi:${state === 'below_horizon' ? night : day}`;
+        const expectedTint = state === 'below_horizon' && day !== night ? '#b7c4ff' : tint;
         card.hass = { ...hass, states: { ...hass.states, 'sun.sun': { entity_id: 'sun.sun', state, attributes: {} }, 'weather.home': { ...hass.states['weather.home'], state: condition } } };
         Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith('Overview'))!.click();
         const weatherRoot = card.weatherCard.shadowRoot as ShadowRoot;
         expect(weatherRoot.querySelector('.glyph ha-icon')?.getAttribute('icon')).toBe(glyph);
-        expect((weatherRoot.querySelector('.glyph') as HTMLElement).style.getPropertyValue('--tint')).toBe(tint);
+        expect((weatherRoot.querySelector('.glyph') as HTMLElement).style.getPropertyValue('--tint')).toBe(expectedTint);
         for (const room of ['kitchen', 'living']) {
           Array.from(root.querySelectorAll<HTMLButtonElement>('.nav-item')).find(button => button.textContent?.startsWith(room === 'kitchen' ? 'Kitchen' : 'Living room'))!.click();
           expect(root.querySelector('.nav-item.active')?.textContent).toContain(room === 'kitchen' ? 'Kitchen' : 'Living room');
           expect(root.querySelector('.weather-compact ha-icon')?.getAttribute('icon')).toBe(glyph);
-          expect((root.querySelector('.weather-compact') as HTMLElement).style.getPropertyValue('--weather-tint')).toBe(tint);
+          expect((root.querySelector('.weather-compact') as HTMLElement).style.getPropertyValue('--weather-tint')).toBe(expectedTint);
         }
       }
     }

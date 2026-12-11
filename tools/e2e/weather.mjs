@@ -47,6 +47,31 @@ try {
       assert.equal(await card.locator('.hglyph ha-icon').nth(7).getAttribute('icon'), 'mdi:weather-night-partly-cloudy');
       await card.screenshot({ path: `${output}/${probability ? 'precipitation-probability' : 'precipitation-amount'}-${width}.png` });
     }
+    await page.clock.setSystemTime(new Date('2026-12-10T22:00:00Z'));
+    await page.evaluate(() => {
+      document.body.replaceChildren();
+      const base = window.weatherFixture;
+      const card = document.createElement('flatwhite-weather-card');
+      card.style.height = innerWidth < 640 ? '760px' : '420px';
+      card.setAttribute('appearance', 'dark');
+      card.setConfig({ entity: 'weather.london_forecast' });
+      document.body.append(card);
+      card.hass = { ...base, states: { ...base.states,
+        'weather.london_forecast': { ...base.states['weather.london_forecast'], state: 'partlycloudy', attributes: { ...base.states['weather.london_forecast'].attributes, temperature: 7, apparent_temperature: 7 } },
+        'sun.sun': { entity_id: 'sun.sun', state: 'below_horizon', attributes: { next_rising: '2026-12-11T12:45:00Z', next_setting: '2026-12-11T21:45:00Z' } },
+      }, callWS: async message => {
+        const result = await base.callWS(message);
+        if (message.service_data.type === 'hourly') result.response['weather.london_forecast'].forecast = result.response['weather.london_forecast'].forecast.map((hour, i) => ({ ...hour, datetime: new Date(Date.now() + i * 3600000).toISOString(), condition: ['clear-night', 'partlycloudy', 'sunny'][i % 3] }));
+        return result;
+      } };
+    });
+    const nightCard = page.locator('flatwhite-weather-card');
+    await nightCard.locator('.hour').first().waitFor();
+    assert.equal(await nightCard.locator('.glyph').evaluate(icon => getComputedStyle(icon).color), 'rgb(183, 196, 255)');
+    assert.ok((await nightCard.locator('.hglyph').evaluateAll(icons => icons.map(icon => getComputedStyle(icon).color))).every(colour => colour === 'rgb(183, 196, 255)'), 'All moon variants share the clear-night tint');
+    assert.equal(await nightCard.locator('.dglyph').first().evaluate(icon => getComputedStyle(icon).color), 'rgb(255, 179, 64)', 'Daily daytime icons keep their colour');
+    await nightCard.screenshot({ path: `${output}/night-colours-${width}.png`, animations: 'disabled' });
+    await page.clock.setSystemTime(new Date('2026-12-10T15:00:00Z'));
     await page.evaluate(() => {
       document.body.replaceChildren();
       const home = document.createElement('flatwhite-home-card');
@@ -67,6 +92,7 @@ try {
         home.hass = { ...hass, states: { ...hass.states, 'sun.sun': { ...hass.states['sun.sun'], state }, 'weather.london_forecast': { ...hass.states['weather.london_forecast'], state: 'partlycloudy' } } };
       }, state);
       assert.equal(await home.locator('.weather-compact ha-icon').getAttribute('icon'), state === 'below_horizon' ? 'mdi:weather-night-partly-cloudy' : 'mdi:weather-partly-cloudy');
+      assert.equal(await home.locator('.weather-compact ha-icon').evaluate(icon => getComputedStyle(icon).color), state === 'below_horizon' ? 'rgb(183, 196, 255)' : 'rgb(255, 179, 64)');
     }
     await home.evaluate(home => {
       const base = window.weatherFixture;
