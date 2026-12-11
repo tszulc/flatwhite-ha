@@ -3,5 +3,5 @@ dist/
 photos/
 .DS_Store
 *.local
-
+/.idea
 artifacts/
