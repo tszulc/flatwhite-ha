@@ -44,6 +44,7 @@
   --danger: #a3321f;
   --wheel: #23272d;
   --shadow: rgba(0, 0, 0, .18);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%2312161d' stroke-opacity='.75' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 .dark, .glass.dark, .signature.dark {
@@ -86,6 +87,7 @@
   --danger: #ffab98;
   --wheel: #0f1216;
   --shadow: rgba(0, 0, 0, .45);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%23faf3ec' stroke-opacity='.8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 /* The panel material: a slab of glass lit by one light (see light.ts).
@@ -146,10 +148,10 @@
 }
 
 /* Wells, chips and segmented groups: glass on glass, lighter and flatter. */
-.chip, .program, .app, .modes, .options, .source, .secondary, .segmented {
+.chip, .program, .app, .modes, .options, .secondary, .segmented {
   box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low);
 }
-.chip, .program, .app, .source, .secondary { background: var(--well); }
+.chip, .program, .app, .secondary { background: var(--well); }
 .program, .app, .chip { border-radius: 999px; }
 @media (hover: hover) { .program:hover:not(:disabled), .app:hover:not(:disabled), .secondary:hover:not(:disabled) { background: var(--well-hover); } }
 .program.selected, .app.selected {
@@ -160,7 +162,43 @@
 .options { border-radius: 24px; }
 .mode, .option { border-radius: 999px; }
 .mode.selected, .option.selected { background: var(--raised); color: var(--fg); box-shadow: inset 0 1px 0 var(--rim-soft), 0 4px 12px -6px var(--drop); }
-.source { border-radius: 999px; }
+
+/* Pill dropdowns: glass on glass, consistent across every card. */
+.source,
+:is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 34px 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--well);
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low);
+}
+.source:not(:disabled),
+:is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select:not(:disabled) {
+  cursor: pointer;
+}
+.source option,
+:is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select option {
+  background: var(--primary-fg);
+  color: var(--fg);
+}
+@media (hover: hover) {
+  .source:hover:not(:disabled),
+  :is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select:hover:not(:disabled) {
+    background-color: var(--well-hover);
+  }
+}
 
 /* Round glass buttons. */
 .round, .power, .icon-button {
@@ -200,7 +238,8 @@ h2 { letter-spacing: -.022em; }
 ::selection { background: var(--active); color: var(--active-fg); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .round, .power, .icon-button, .chip, .program, .app, .option, .mode, .primary, .secondary {
+  .round, .power, .icon-button, .chip, .program, .app, .option, .mode, .primary, .secondary, .source,
+  :is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select {
     transition: background-color .25s cubic-bezier(.2, .8, .2, 1), color .25s, box-shadow .35s cubic-bezier(.2, .8, .2, 1), transform .2s;
   }
   button:active:not(:disabled) { transform: scale(.96); }

@@ -10,10 +10,11 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .icon-button.on { background: var(--active); color: var(--active-fg); }
 .reading { font-size: 56px; font-weight: 600; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
 .field { min-width: 0; display: grid; gap: 10px; font-size: 14px; color: var(--muted); }
+.details .field { gap: 6px; font-size: 12px; }
 input { width: 100%; accent-color: var(--active); min-height: 32px; margin: 0; }
-select { width: 100%; font: inherit; color: var(--fg); background: var(--well); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+select { width: 100%; min-height: 44px; padding: 8px 34px 8px 14px; border: 0; border-radius: 999px; font: inherit; font-size: 14px; color: var(--fg); background: var(--well); }
 button:disabled, input:disabled, select:disabled { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .error { margin: 0; color: var(--danger); font-size: 13px; }
-.details { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
+.details { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
 .status.empty { color: var(--danger); }
