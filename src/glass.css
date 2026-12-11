@@ -44,6 +44,7 @@
   --danger: #a3321f;
   --wheel: #23272d;
   --shadow: rgba(0, 0, 0, .18);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%2312161d' stroke-opacity='.75' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 .dark, .glass.dark, .signature.dark {
@@ -86,6 +87,7 @@
   --danger: #ffab98;
   --wheel: #0f1216;
   --shadow: rgba(0, 0, 0, .45);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%23faf3ec' stroke-opacity='.8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 /* The panel material: a slab of glass lit by one light (see light.ts).
@@ -164,15 +166,22 @@
 /* Pill dropdowns: glass on glass, consistent across every card. */
 .source,
 :is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
   min-height: 44px;
-  padding: 8px 12px;
+  padding: 8px 34px 8px 14px;
   border: 0;
   border-radius: 999px;
-  background: var(--well);
+  background-color: var(--well);
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
   color: var(--fg);
   font: inherit;
   font-size: 14px;
+  text-overflow: ellipsis;
   box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low);
 }
 .source:not(:disabled),
@@ -187,7 +196,7 @@
 @media (hover: hover) {
   .source:hover:not(:disabled),
   :is(.thermostat, .tv, .vacuum, .dishwasher, .printer, .network, .energy, .tesla, .weather, .camera, .pond, .humidifier, .home-modes, ha-card.coffee) select:hover:not(:disabled) {
-    background: var(--well-hover);
+    background-color: var(--well-hover);
   }
 }
 

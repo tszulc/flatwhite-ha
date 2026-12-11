@@ -23,6 +23,6 @@ ha-icon { --mdc-icon-size: 21px; }
 .target-value strong { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px; }
 .control { flex: 1 1 90px; min-width: 0; display: grid; gap: 6px; }
-.source { width: 100%; min-height: 44px; padding: 8px 12px; border: 0; color: var(--fg); font-size: 14px; }
+.source { width: 100%; min-height: 44px; padding: 8px 34px 8px 14px; border: 0; color: var(--fg); font-size: 14px; }
 .source option { background: var(--primary-fg); color: var(--fg); }
 .error { margin: 0; font-size: 13px; color: var(--warn); }
