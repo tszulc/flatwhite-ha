@@ -45,6 +45,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
   private daily: Point[] = [];
   private costDaily: Point[] = [];
   private fetchedAt = 0;
+  private revision = 0;
   private fetching = false;
   private failed = '';
   private tick?: ReturnType<typeof setInterval>;
@@ -73,7 +74,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     if (!config?.statistic) throw Error('Set statistic to your grid consumption (as chosen in Settings → Energy).');
     const changed = config.statistic !== this.config.statistic || config.cost !== this.config.cost || JSON.stringify(config.statistics) !== JSON.stringify(this.config.statistics);
     this.config = { ...config };
-    if (changed) { this.fetchedAt = 0; this.hourly = []; this.daily = []; this.costDaily = []; this.windows.clear(); this.dailyFrom = 0; }
+    if (changed) { this.revision++; this.fetching = false; this.failed = ''; this.fetchedAt = 0; this.hourly = []; this.daily = []; this.costDaily = []; this.windows.clear(); this.dailyFrom = 0; }
     this.build();
     this.update();
   }
@@ -223,6 +224,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
 
   private async refresh() {
     if (this.fetching || !this.data?.callWS) return;
+    const revision = this.revision;
     this.fetching = true;
     this.fetchedAt = Date.now();
     try {
@@ -233,6 +235,7 @@ export class FlatwhiteEnergyCard extends HTMLElement {
         this.stats(this.config.statistic, 'day', addDays(today, -70), now),
         this.config.cost ? this.stats(this.config.cost, 'day', addDays(today, -70), now) : Promise.resolve([]),
       ]);
+      if (revision !== this.revision) return;
       this.hourly = hourly; this.daily = daily; this.costDaily = costDaily; this.failed = ''; this.dailyFrom = addDays(today, -70);
       // Past windows don't change; refetch the shown one in the background only if it reaches the last few days.
       const anchor = anchorDay(this.hourly, this.daily);
@@ -241,10 +244,10 @@ export class FlatwhiteEnergyCard extends HTMLElement {
         if (r.to > addDays(today, -4)) void this.loadWindow(r.from, r.to, true);
       }
     } catch (e: any) {
+      if (revision !== this.revision) return;
       this.failed = e?.message || 'Could not read the energy statistics.';
     } finally {
-      this.fetching = false;
-      this.render();
+      if (revision === this.revision) { this.fetching = false; this.render(); }
     }
   }
 

@@ -83,22 +83,24 @@ export class WindowCache<T> {
   private pending = new Map<string, Promise<void>>();
   private errors = new Map<string, string>();
   private latest = '';
+  private revision = 0;
   constructor(private fetch: (from: number, to: number) => Promise<T>) {}
   get(from: number, to: number) { return this.done.get(`${from}-${to}`); }
   errorFor(from: number, to: number) { return this.errors.get(`${from}-${to}`); }
-  clear() { this.done.clear(); this.errors.clear(); }
+  clear() { this.revision++; this.pending.clear(); this.done.clear(); this.errors.clear(); }
   /** Fetch unless cached or already in flight; `force` refetches while keeping the old value showing. */
   async load(from: number, to: number, force = false): Promise<boolean> {
     const key = `${from}-${to}`;
     this.latest = key;
     if ((!force && this.done.has(key)) || this.pending.has(key)) return false;
+    const revision = this.revision;
     const p = this.fetch(from, to)
-      .then(v => { this.done.set(key, v); this.errors.delete(key); })
-      .catch((e: any) => { this.errors.set(key, e?.message || 'Could not read the energy statistics.'); })
-      .finally(() => this.pending.delete(key));
+      .then(v => { if (revision !== this.revision) return; this.done.set(key, v); this.errors.delete(key); })
+      .catch((e: any) => { if (revision !== this.revision) return; this.errors.set(key, e?.message || 'Could not read the energy statistics.'); })
+      .finally(() => { if (revision === this.revision) this.pending.delete(key); });
     this.pending.set(key, p);
     await p;
-    return this.latest === key;
+    return revision === this.revision && this.latest === key;
   }
 }
 
