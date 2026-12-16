@@ -766,6 +766,28 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(photo(a.root)).toBe(photo(b.root));
   });
 
+  test('speaker selection controls playback, volume and player details', async () => {
+    const { card, hass, root } = await setup();
+    const id = 'media_player.kitchen';
+    const calls: unknown[] = [];
+    card.setConfig({ ...config, media: [...config.media, {entity:id, name:'Kitchen', room:'kitchen'}] });
+    card.hass = { ...hass, states: { ...hass.states, [id]: ent(id,'playing',{
+      media_title:'Song', supported_features:5, volume_level:0.2
+    }) }, callService: async (...args: unknown[]) => { calls.push(args); } };
+    root.querySelector<HTMLButtonElement>(`.speaker[data-entity="${id}"]`)!.click();
+    expect(root.querySelector('.track-title')?.textContent).toBe('Song');
+    root.querySelector<HTMLButtonElement>('.play-button')!.click();
+    const slider = root.querySelector<HTMLInputElement>('.media-card input')!;
+    slider.value = '41';
+    slider.dispatchEvent(new Event('input'));
+    expect(calls).toEqual([['media_player','media_play_pause',{entity_id:id}],
+      ['media_player','volume_set',{entity_id:id,volume_level:0.41}]]);
+    let shown = '';
+    card.addEventListener('hass-more-info', (event: any) => { shown = event.detail.entityId; });
+    root.querySelector<HTMLButtonElement>('.open-player')!.click();
+    expect(shown).toBe(id);
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);
