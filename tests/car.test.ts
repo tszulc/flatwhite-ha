@@ -104,6 +104,20 @@ describe('Car card with a Stellantis car', () => {
     expect(labels(root)).toEqual(['Locked', 'Climate', 'Charge', 'Limit 80%']);
   });
 
+  test('reconnecting or an expired confirmation requires two fresh taps', () => {
+    const { card, root, calls } = setup();
+    const lock = root.querySelector<HTMLButtonElement>('.action')!;
+    lock.click();
+    card.remove();
+    document.body.append(card);
+    lock.click();
+    expect(calls).toHaveLength(0);
+    card.armedUntil = Date.now() - 1;
+    lock.click();
+    expect(calls).toHaveLength(0);
+    expect(lock.textContent).toContain('Confirm');
+  });
+
   test('unlock asks first, then presses the unlock button', async () => {
     const { root, calls } = setup();
     const lock = root.querySelector('.action') as HTMLButtonElement;
@@ -291,6 +305,7 @@ describe('Choosing a car by Home Assistant device', () => {
     expect(calls).toEqual([['button', 'press', { entity_id: 'button.vr4_klima_start' }]]);
     expect(active().querySelector('.busy')?.textContent).toContain('Sending');
     choose('e-208');
+    expect(active().querySelector('.armed')).toBeNull();
     expect(active().querySelector('.busy')).toBeNull();
     choose('Family car');
     expect(active().querySelector('.busy')?.textContent).toContain('Sending');

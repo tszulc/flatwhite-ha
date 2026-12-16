@@ -129,6 +129,11 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   private nodes: Record<string, HTMLElement> = {};
   private actionButtons: Record<string, HTMLButtonElement> = {};
   private armed = '';
+  private armedUntil = 0;
+  private disarm() {
+    if (this.armedTimer) clearTimeout(this.armedTimer);
+    this.armed = '';
+  }
   private armedTimer?: ReturnType<typeof setTimeout>;
   private ageTimer?: ReturnType<typeof setInterval>;
   private busy = '';
@@ -140,6 +145,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
 
   setConfig(config: TeslaConfig) {
     if (!hasCar(config)) throw new Error('Set the Tesla entity prefix, e.g. my_model_3 (or the car\'s entities).');
+    if (config.device !== this.config.device || JSON.stringify(carIds(config)) !== JSON.stringify(this.ids)) this.disarm();
     this.config = { ...config };
     const fleet = !!config.vehicles?.length && config.vehicles.length > 1;
     if (!fleet && this.fleet) { this.root.replaceChildren();this.fleet=undefined;this.vehicleCards.clear();this.vehicleTabs.clear();this.nodes={};this.actionButtons={}; }
@@ -149,7 +155,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   set hass(value: Hass) { this.data = value; this.update(); }
   get hass() { return this.data as Hass; }
   connectedCallback() { this.build(); this.update(); if (!this.ageTimer) this.ageTimer = setInterval(() => this.update(), 60000); }
-  disconnectedCallback() { if (this.ageTimer) clearInterval(this.ageTimer); this.ageTimer = undefined; if (this.armedTimer) clearTimeout(this.armedTimer); if (this.pending) clearTimeout(this.pending.timer); this.pending = undefined; }
+  disconnectedCallback() { if (this.ageTimer) clearInterval(this.ageTimer); this.ageTimer = undefined; this.disarm(); if (this.pending) clearTimeout(this.pending.timer); this.pending = undefined; }
   getCardSize() { return 6; }
   getGridOptions() { return { columns: 12, rows: 5, min_columns: 6, min_rows: 4 }; }
   static getStubConfig(hass: Hass) {
@@ -205,7 +211,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   }
   private stepVehicle(direction:number){const keys=[...this.vehicleCards.keys()];const at=keys.indexOf(this.selectedVehicle);const next=at+direction;if(next>=0&&next<keys.length)this.selectVehicle(keys[next]);}
   private selectVehicle(key:string){if(key===this.selectedVehicle||!this.vehicleCards.has(key))return;this.selectedVehicle=key;this.showVehicle();this.dispatchEvent(new CustomEvent('flatwhite-car-selected',{detail:{device:this.activeConfig.device,key},bubbles:true,composed:true}));}
-  private showVehicle(){for(const [key,child] of this.vehicleCards){const on=key===this.selectedVehicle;child.hidden=!on;const tab=this.vehicleTabs.get(key)!;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;}const tab=this.vehicleTabs.get(this.selectedVehicle),tabs=tab?.parentElement;if(tab&&tabs){if(tab.offsetLeft<tabs.scrollLeft)tabs.scrollLeft=tab.offsetLeft;else if(tab.offsetLeft+tab.offsetWidth>tabs.scrollLeft+tabs.clientWidth)tabs.scrollLeft=tab.offsetLeft+tab.offsetWidth-tabs.clientWidth;}}
+  private showVehicle(){for(const [key,child] of this.vehicleCards){const on=key===this.selectedVehicle;if(!on&&child.armed){child.disarm();child.update();}child.hidden=!on;const tab=this.vehicleTabs.get(key)!;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;}const tab=this.vehicleTabs.get(this.selectedVehicle),tabs=tab?.parentElement;if(tab&&tabs){if(tab.offsetLeft<tabs.scrollLeft)tabs.scrollLeft=tab.offsetLeft;else if(tab.offsetLeft+tab.offsetWidth>tabs.scrollLeft+tabs.clientWidth)tabs.scrollLeft=tab.offsetLeft+tab.offsetWidth-tabs.clientWidth;}}
 
   private ids: Partial<Record<CarKey, string>> = {};
   private get make() { return carMake(this.config); }
@@ -399,14 +405,15 @@ export class FlatwhiteTeslaCard extends HTMLElement {
 
   private async press(action: Action) {
     if (this.busy || this.pending) return;
-    if (action.confirm && this.armed !== action.id) {
+    if (action.confirm && (this.armed !== action.id || Date.now() >= this.armedUntil)) {
       this.armed = action.id;
+      this.armedUntil = Date.now() + CONFIRM_MS;
       if (this.armedTimer) clearTimeout(this.armedTimer);
       this.armedTimer = setTimeout(() => { this.armed = ''; this.update(); }, CONFIRM_MS);
       this.update();
       return;
     }
-    this.armed = '';
+    this.disarm();
     this.busy = action.id;
     this.setError('');
     this.update();
