@@ -548,7 +548,8 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     const dataAge = carDataAge(this.data, this.config);
     const stale = (dataAge ?? 0) >= STALE_DATA_MS;
     const wallbox=wallboxReading(this.data,this.config);
-    const isCharging = charge === 'charging' && !stale || !!wallbox?.active;
+    const reportedOnly = charge === 'charging' && (stale || !validState(this.data.states[this.eid('charging')]?.state));
+    const isCharging = (charge === 'charging' && !reportedOnly) || !!wallbox?.active;
     const statusState = this.e('status')?.state;
     const awake = stellantis ? true : statusState === 'on';
     const lockState = stellantis ? this.e('doors')?.state : this.e('lock')?.state;
@@ -601,7 +602,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     n.bar.setAttribute('aria-valuenow', String(Math.round(level ?? 0)));
     n.bar.setAttribute('aria-valuetext', level !== undefined ? `${Math.round(level)}%${limit !== undefined ? `, limit ${Math.round(limit)}%` : ''}` : 'Unknown');
 
-    setText(n.charge, stale && charge === 'charging' ? 'Last reported charging' : this.chargeLine(charge, limit));
+    setText(n.charge, reportedOnly ? 'Last reported charging' : this.chargeLine(charge, limit));
     if(n.wallbox.hidden!==!wallbox)n.wallbox.hidden=!wallbox;
     setText(n.wallbox,wallbox?`${wallbox.active?'Charging':'Wallbox'} · ${powerLabel(wallbox.power,this.data.locale?.language)}${wallbox.active?' (wallbox)':''}`:'');
 

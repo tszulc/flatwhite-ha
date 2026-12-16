@@ -469,6 +469,19 @@ describe('Charging data age', () => {
     card.hass = hass;
     expect(root.querySelector('.charge')?.textContent).toContain('full at ');
   });
+  test('losing the charging sensor never turns a cached reading into live activity', () => {
+    const { hass, config, card, root } = mount();
+    const charging = hass.states['binary_sensor.vr3_ladt'];
+    charging.last_updated = new Date(Date.now() - 86400000).toISOString();
+    card.hass = hass;
+    expect(root.querySelector('.charge')?.textContent).toBe('Last reported charging');
+    charging.state = 'unavailable';
+    card.hass = hass;
+    expect(carDataAge(hass, config)).toBeUndefined();
+    expect(carGlance(hass, config).charging).toBe(false);
+    expect(root.querySelector('.charge')?.textContent).toBe('Last reported charging');
+    expect(root.querySelector('.car')?.classList.contains('charging')).toBe(false);
+  });
   test('labels stale charging without advertising it as current activity', () => {
     const { hass, config, card, root } = mount();
     const at = new Date(Date.now() - 15 * 3600000).toISOString();
