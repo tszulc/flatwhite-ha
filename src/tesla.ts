@@ -145,7 +145,11 @@ export class FlatwhiteTeslaCard extends HTMLElement {
 
   setConfig(config: TeslaConfig) {
     if (!hasCar(config)) throw new Error('Set the Tesla entity prefix, e.g. my_model_3 (or the car\'s entities).');
-    if (config.device !== this.config.device || JSON.stringify(carIds(config)) !== JSON.stringify(this.ids)) this.disarm();
+    if (config.device !== this.config.device || JSON.stringify(carIds(config)) !== JSON.stringify(this.ids)) {
+      this.disarm();
+      this.lastKnown = {};
+      this.historyRetry = 0;
+    }
     this.config = { ...config };
     const fleet = !!config.vehicles?.length && config.vehicles.length > 1;
     if (!fleet && this.fleet) { this.root.replaceChildren();this.fleet=undefined;this.vehicleCards.clear();this.vehicleTabs.clear();this.nodes={};this.actionButtons={}; }
@@ -232,31 +236,53 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   }
   private lastKnown: Record<string, { s: string; t: number }> = {};
   private staleSince = Infinity;
-  private historyAsked = false;
+  private historyRetry = 0;
+  private rememberReadings() {
+    const ids: string[] = [];
+    for (const key of ['level', 'range', 'limit', 'limit_on', 'lock', 'doors', 'charging', 'plugged', 'sentry', 'location'] as const) {
+      const id = this.ids[key];
+      if (!id) continue;
+      const live = this.data!.states[id];
+      if (live && known(live.state)) {
+        if (this.lastKnown[id]?.s !== live.state || live.last_updated)
+          this.lastKnown[id] = { s: live.state, t: Date.parse(live.last_updated || live.last_changed || '') || Date.now() };
+      } else if (!this.lastKnown[id]) ids.push(id);
+    }
+    if (ids.length && !known(this.data!.states[this.eid('level')]?.state)) void this.loadHistory(ids);
+  }
 
-  /** Fetch the most recent real value of the key entities (once), for when the car is asleep. */
-  private async loadHistory() {
-    if (this.historyAsked || !this.data?.callWS) return;
-    this.historyAsked = true;
-    const ids = (['level', 'range', 'limit', 'limit_on', 'lock', 'doors', 'charging', 'plugged', 'sentry', 'location'] as CarKey[])
-      .map((key) => this.ids[key]).filter((id): id is string => !!id);
+  /** Look back one day first. Only missing readings need older history. */
+  private async loadHistory(ids: string[]) {
+    if (Date.now() < this.historyRetry || !this.data?.callWS) return;
+    this.historyRetry = Infinity;
+    const snapshot = this.lastKnown;
+    const now = Date.now();
     try {
-      const res = await this.data.callWS({
-        type: 'history/history_during_period', start_time: new Date(Date.now() - 21 * 864e5).toISOString(),
-        entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false,
-      }) as Record<string, { s?: string; state?: string; lu?: number; last_updated?: string; lc?: number }[]>;
-      for (const id of ids) {
-        const rows = res?.[id] ?? [];
-        for (let i = rows.length - 1; i >= 0; i--) {
-          const st = rows[i].s ?? rows[i].state;
-          if (!known(st)) continue;
-          const t = rows[i].lu ?? rows[i].lc;
-          this.lastKnown[id] = { s: st!, t: t ? t * 1000 : Date.parse(rows[i].last_updated ?? '') || Date.now() };
-          break;
+      for (const days of [1, 21]) {
+        const res = await this.data.callWS({
+          type: 'history/history_during_period', start_time: new Date(now - days * 864e5).toISOString(),
+          ...(days > 1 ? { end_time: new Date(now - 864e5).toISOString() } : {}),
+          entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false,
+        });
+        if (snapshot !== this.lastKnown) return;
+        for (const id of ids) {
+          if (snapshot[id]) continue;
+          const rows = res?.[id] ?? [];
+          for (let i = rows.length - 1; i >= 0; i--) {
+            const row = rows[i], state = row.s ?? row.state;
+            if (!known(state)) continue;
+            const t = row.lu ?? row.lc;
+            snapshot[id] = { s: state, t: t ? t * 1000 : Date.parse(row.last_updated ?? '') || now };
+            break;
+          }
         }
+        this.update();
+        ids = ids.filter(id => !snapshot[id]);
+        if (!ids.length) break;
       }
-      this.update();
-    } catch { /* history is a nicety; the card still says the car isn't reporting */ }
+    } catch {
+      if (snapshot === this.lastKnown) this.historyRetry = Date.now() + 60000;
+    }
   }
   private num(key: CarKey) {
     const v = Number.parseFloat(this.e(key)?.state ?? '');
@@ -485,7 +511,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     if (!this.nodes.card || !this.data) return;
     const n = this.nodes;
     const stellantis = this.make === 'stellantis';
-    if (!known(this.data.states[this.eid('level')]?.state)) void this.loadHistory();
+    this.rememberReadings();
     this.staleSince = Infinity;
     const level = this.num('level');
     const limit = stellantis ? (this.e('limit_on')?.state === 'on' ? STELLANTIS_LIMIT : undefined) : this.num('limit');

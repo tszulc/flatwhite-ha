@@ -130,6 +130,42 @@ describe('Car card with a Stellantis car', () => {
     }
   });
 
+  test('sleep uses the latest live battery value even after a delayed history response', async () => {
+    const { card, hass, root } = setup({ 'sensor.vr3_batterie': 'unknown' });
+    const history = Promise.withResolvers<any>();
+    const id = 'sensor.vr3_batterie';
+    card.hass = { ...hass, callWS: () => history.promise };
+    hass.states[id].state = '80';
+    card.hass = hass;
+    hass.states[id].state = 'unknown';
+    card.hass = hass;
+    history.resolve({ [id]: [{ s: '40' }] });
+    await history.promise;
+    expect(text(root, '.level')).toBe('80');
+  });
+
+  test('history retries after failure and only expands missing readings', async () => {
+    const battery = 'sensor.vr3_batterie', range = 'sensor.vr3_reichweite';
+    const { card, hass, root } = setup({ [battery]: 'unknown', [range]: 'unknown' });
+    const calls: any[] = [];
+    const live = { ...hass, callWS: async (msg: any) => {
+      calls.push(msg);
+      if (calls.length === 1) throw Error('offline');
+      return msg.end_time ? { [range]: [{s:'120'}] } : { [battery]: [{s:'40'}] };
+    }};
+    card.hass = live;
+    await Promise.resolve();
+    card.historyRetry = 0;
+    card.hass = live;
+    await Promise.resolve(); await Promise.resolve();
+    expect(calls).toHaveLength(3);
+    expect(calls[1].entity_ids.sort()).toEqual([battery, range]);
+    expect(calls[2].entity_ids).toEqual([range]);
+    expect(calls[2].end_time).toBe(calls[1].start_time);
+    expect(text(root, '.level')).toBe('40');
+    expect(text(root, '.range')).toBe('120 km');
+  });
+
   test('unlock asks first, then presses the unlock button', async () => {
     const { root, calls } = setup();
     const lock = root.querySelector('.action') as HTMLButtonElement;
