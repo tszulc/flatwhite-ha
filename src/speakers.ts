@@ -1,5 +1,5 @@
 import { bindFirstPhoto, photo, speakerKind } from './photos';
-import { button, connected, el, icon, moreInfo, setChildren, setText, throttle, validState, type Hass } from './types';
+import { button, connected, el, icon, moreInfo, setChildren, setText, syncRange, throttle, validState, type Hass } from './types';
 
 type Speaker = { entity: string; name: string; room: string };
 
@@ -115,6 +115,7 @@ export class SpeakerControls {
     if (!this.slider.matches(':focus, :active')) {
       const value = Math.round(Number(e?.attributes.volume_level || 0) * 100);
       this.slider.value = String(value);
+      syncRange(this.slider);
       setText(this.volume, available ? value + '%' : '—');
     }
   }

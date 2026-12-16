@@ -797,7 +797,10 @@ describe('Home card: an identical update changes no DOM node', async () => {
     card.hass = { ...hass, states: { ...hass.states, [id]: ent(id,'playing',{
       media_title:'Song', supported_features:5, volume_level:0.2
     }) }, callService: async (...args: unknown[]) => { calls.push(args); } };
+    const volume = root.querySelector<HTMLInputElement>('.media-card input')!;
+    expect(volume.style.getPropertyValue('--v')).toBe('30%');
     root.querySelector<HTMLButtonElement>(`.speaker[data-entity="${id}"]`)!.click();
+    expect(volume.style.getPropertyValue('--v')).toBe('20%');
     expect(root.querySelector('.track-title')?.textContent).toBe('Song');
     root.querySelector<HTMLButtonElement>('.play-button')!.click();
     const slider = root.querySelector<HTMLInputElement>('.media-card input')!;
