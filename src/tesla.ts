@@ -116,7 +116,7 @@ export function carGlance(hass: Hass, config?: TeslaConfig) {
 }
 
 /** `watch`: an entity the car updates when the command lands; until it changes the button says it is sending. */
-type Action = { id: string; label: string; glyph: string; run: () => Promise<unknown>; active?: boolean; confirm?: string; watch?: string };
+type Action = { id: string; label: string; glyph: string; run: () => Promise<unknown>; active?: boolean; confirm?: string; watch?: { entity: string; expected: string } };
 
 const CONFIRM_MS = 4000;
 /** How long a sent command waits for the car to confirm before the card says it hasn't heard back. */
@@ -137,8 +137,8 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   private armedTimer?: ReturnType<typeof setTimeout>;
   private ageTimer?: ReturnType<typeof setInterval>;
   private busy = '';
-  /** A command the car hasn't confirmed yet: which action, the watched entity and its state when sent. */
-  private pending?: { id: string; entity: string; state?: string; timer: ReturnType<typeof setTimeout> };
+  /** A command the car hasn't confirmed yet: which action, the watched entity and its expected state. */
+  private pending?: { id: string; entity: string; expected: string; timer: ReturnType<typeof setTimeout> };
 
   static get observedAttributes() { return ['appearance', 'effects']; }
   attributeChangedCallback() { this.applyAppearance(); }
@@ -359,11 +359,11 @@ export class FlatwhiteTeslaCard extends HTMLElement {
         {
           id: 'lock', needs: locked ? 'unlock_btn' : 'lock_btn', label: !known(doors) ? 'Lock' : locked ? 'Locked' : 'Unlocked',
           glyph: !known(doors) ? 'mdi:lock-question' : locked ? 'mdi:lock' : 'mdi:lock-open-variant', active: locked,
-          run: press(locked ? 'unlock_btn' : 'lock_btn'), confirm: locked ? 'Tap again to unlock' : undefined, watch: this.eid('doors'),
+          run: press(locked ? 'unlock_btn' : 'lock_btn'), confirm: locked ? 'Tap again to unlock' : undefined, watch: { entity: this.eid('doors'), expected: locked ? 'on' : 'off' },
         },
-        { id: 'climate', needs: precond ? 'precond_stop' : 'precond_start', label: precond ? 'Climate on' : 'Climate', glyph: 'mdi:fan', active: precond, run: press(precond ? 'precond_stop' : 'precond_start'), watch: this.eid('precond') },
-        { id: 'charge', needs: charging ? 'charge_stop' : 'charge_start', label: charging ? 'Charging' : 'Charge', glyph: 'mdi:ev-station', active: charging, run: press(charging ? 'charge_stop' : 'charge_start'), confirm: charging ? 'Tap again to stop charging' : undefined, watch: this.eid('charging') },
-        { id: 'limit', needs: limitOn ? 'limit_off_btn' : 'limit_on_btn', label: `Limit ${STELLANTIS_LIMIT}%`, glyph: 'mdi:battery-charging-80', active: limitOn, run: press(limitOn ? 'limit_off_btn' : 'limit_on_btn'), watch: this.eid('limit_on') },
+        { id: 'climate', needs: precond ? 'precond_stop' : 'precond_start', label: precond ? 'Climate on' : 'Climate', glyph: 'mdi:fan', active: precond, run: press(precond ? 'precond_stop' : 'precond_start'), watch: { entity: this.eid('precond'), expected: precond ? 'off' : 'on' } },
+        { id: 'charge', needs: charging ? 'charge_stop' : 'charge_start', label: charging ? 'Charging' : 'Charge', glyph: 'mdi:ev-station', active: charging, run: press(charging ? 'charge_stop' : 'charge_start'), confirm: charging ? 'Tap again to stop charging' : undefined, watch: { entity: this.eid('charging'), expected: charging ? 'off' : 'on' } },
+        { id: 'limit', needs: limitOn ? 'limit_off_btn' : 'limit_on_btn', label: `Limit ${STELLANTIS_LIMIT}%`, glyph: 'mdi:battery-charging-80', active: limitOn, run: press(limitOn ? 'limit_off_btn' : 'limit_on_btn'), watch: { entity: this.eid('limit_on'), expected: limitOn ? 'off' : 'on' } },
       ];
       return list.filter((a) => this.ids[a.needs]);
     }
@@ -417,14 +417,12 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     this.busy = action.id;
     this.setError('');
     this.update();
-    const watched = action.watch ? this.data?.states[action.watch]?.state : undefined;
     try {
       await action.run();
-      // The car confirms in its own time (seconds to a minute): keep saying so until the watched state changes.
-      if (action.watch) {
-        const entity = action.watch;
+      // The car confirms in its own time (seconds to a minute): keep saying so until the requested state arrives.
+      if (action.watch?.entity) {
         this.pending = {
-          id: action.id, entity, state: watched,
+          id: action.id, ...action.watch,
           timer: setTimeout(() => {
             this.pending = undefined;
             this.setError(`No answer from the car yet. ${action.label} may still go through.`);
@@ -449,8 +447,8 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   }
 
   private renderActions() {
-    // The car confirmed the pending command once its watched state moved.
-    if (this.pending && this.data?.states[this.pending.entity]?.state !== this.pending.state) { clearTimeout(this.pending.timer); this.pending = undefined; }
+    // The car confirmed the pending command only when the requested state arrived.
+    if (this.pending && this.data?.states[this.pending.entity]?.state === this.pending.expected) { clearTimeout(this.pending.timer); this.pending = undefined; }
     const list = this.actions();
     const host = this.nodes.actions;
     host.dataset.count = String(list.length);

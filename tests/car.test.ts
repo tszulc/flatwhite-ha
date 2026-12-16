@@ -118,6 +118,18 @@ describe('Car card with a Stellantis car', () => {
     expect(lock.textContent).toContain('Confirm');
   });
 
+  test('an unavailable door sensor cannot acknowledge unlock', async () => {
+    const { root, card, hass } = setup();
+    const lock = root.querySelector<HTMLButtonElement>('.action')!;
+    lock.click(); lock.click();
+    await Promise.resolve(); await Promise.resolve();
+    for (const state of ['unavailable', 'unknown', 'off', 'on']) {
+      hass.states['binary_sensor.vr3_turen'].state = state;
+      card.hass = { ...hass };
+      expect(lock.classList.contains('busy')).toBe(state !== 'on');
+    }
+  });
+
   test('unlock asks first, then presses the unlock button', async () => {
     const { root, calls } = setup();
     const lock = root.querySelector('.action') as HTMLButtonElement;
