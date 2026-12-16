@@ -794,12 +794,18 @@ describe('Home card: an identical update changes no DOM node', async () => {
     const id = 'media_player.kitchen';
     const calls: unknown[] = [];
     card.setConfig({ ...config, media: [...config.media, {entity:id, name:'Kitchen', room:'kitchen'}] });
-    card.hass = { ...hass, states: { ...hass.states, [id]: ent(id,'playing',{
+    const live = { ...hass, states: { ...hass.states, [id]: ent(id,'playing',{
       media_title:'Song', supported_features:5, volume_level:0.2
     }) }, callService: async (...args: unknown[]) => { calls.push(args); } };
+    card.hass = live;
     const volume = root.querySelector<HTMLInputElement>('.media-card input')!;
     expect(volume.style.getPropertyValue('--v')).toBe('30%');
+    volume.focus();
+    volume.value = '90';
+    card.hass = again(live);
+    expect(volume.value).toBe('90');
     root.querySelector<HTMLButtonElement>(`.speaker[data-entity="${id}"]`)!.click();
+    expect(volume.value).toBe('20');
     expect(volume.style.getPropertyValue('--v')).toBe('20%');
     expect(root.querySelector('.track-title')?.textContent).toBe('Song');
     root.querySelector<HTMLButtonElement>('.play-button')!.click();

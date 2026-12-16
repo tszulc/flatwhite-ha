@@ -42,7 +42,11 @@ export class SpeakerControls {
       glyph.append(icon(kind.glyph));
       bindFirstPhoto(pic, kind.files.map(file => photo(file, folder)), glyph);
       choice.append(pic, glyph, el('span', 'speaker-name', name.replace(/^Living room /, '')));
-      choice.addEventListener('click', () => { this.selected = entity; this.update(this.hass); });
+      choice.addEventListener('click', () => {
+        if (this.selected === entity) return;
+        this.selected = entity;
+        this.update(this.hass, true);
+      });
       this.buttons.set(entity, choice);
       picker.append(choice);
     }
@@ -87,7 +91,7 @@ export class SpeakerControls {
       void this.run(id, () => this.hass.callService('media_player', service, { entity_id: id }));
   }
 
-  update(hass: Hass) {
+  update(hass: Hass, selectionChanged = false) {
     this.hass = hass;
     const e = hass.states[this.selected];
     const available = connected(hass) && validState(e?.state);
@@ -112,7 +116,8 @@ export class SpeakerControls {
     setChildren(this.play, playing ? 'pause' : 'play', () => [icon(playing ? 'mdi:pause' : 'mdi:play')]);
     this.play.setAttribute('aria-label', playing ? 'Pause playback' : 'Resume playback');
     this.slider.disabled = !available || !(features & 4);
-    if (!this.slider.matches(':focus, :active')) {
+    const root = this.slider.getRootNode() as ShadowRoot | Document;
+    if (selectionChanged || (root.activeElement !== this.slider && !this.slider.matches(':active'))) {
       const value = Math.round(Number(e?.attributes.volume_level || 0) * 100);
       this.slider.value = String(value);
       syncRange(this.slider);
