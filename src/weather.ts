@@ -368,7 +368,9 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     setStyleProp(n.glyph, '--tint', lk.tint);
     setText(n.temp, Number.isFinite(Number(a.temperature)) ? `${Math.round(Number(a.temperature))}°` : '–');
     setText(n.cond, WORDS[cond] ?? cond.replace(/-/g, ' '));
-    const today = this.daily[0];
+    const midnight = new Date(now).setHours(0, 0, 0, 0);
+    const days = this.daily.filter(d => new Date(d.datetime).getTime() >= midnight).slice(0, 6);
+    const today = days.find(d => new Date(d.datetime).toDateString() === now.toDateString());
     setText(n.range, today ? `H ${Math.round(today.temperature ?? 0)}°  L ${Math.round(today.templow ?? 0)}°` : '');
 
     // Feels like, wind (arrow points where it blows to), humidity, UV.
@@ -412,15 +414,14 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     if (hoursChanged) this.updateHourEdges();
 
     // Days: one shared min..max scale across the week.
-    const days = this.daily.slice(0, 6);
     const lo = Math.min(...days.map((d) => d.templow ?? d.temperature ?? 0));
     const hi = Math.max(...days.map((d) => d.temperature ?? 0));
     const span = Math.max(1, hi - lo);
     const dayFmt = new Intl.DateTimeFormat(this.locale, { weekday: 'short' });
     const current = Number(a.temperature);
     // The rows change with the forecast; the current temperature only moves today's dot (below).
-    const daysKey = JSON.stringify([this.locale, Number.isFinite(current), days]);
-    setChildren(n.days, daysKey, () => days.map((d, i) => {
+    const daysKey = JSON.stringify([this.locale, Number.isFinite(current), today?.datetime, days]);
+    setChildren(n.days, daysKey, () => days.map(d => {
       const when = new Date(d.datetime);
       const row = el('div', 'day');
       const l = weatherLook(d.condition, new Date(when.setHours(12)));
@@ -433,12 +434,12 @@ export class FlatwhiteWeatherCard extends HTMLElement {
       fill.style.right = `${100 - ((high - lo) / span) * 100}%`;
       fill.style.background = `linear-gradient(90deg, ${tempColor(low)}, ${tempColor(high)})`;
       bar.append(fill);
-      if (i === 0 && Number.isFinite(current)) {
+      if (d === today && Number.isFinite(current)) {
         bar.append(el('span', 'dot'));
       }
       const amount = precipitation(d);
       const rain = el('span', 'drain', amount.text); rain.title = amount.title;
-      row.append(el('span', 'dname', i === 0 ? 'Today' : dayFmt.format(new Date(d.datetime))), g, rain, el('span', 'dlow', `${Math.round(low)}°`), bar, el('span', 'dhigh', `${Math.round(high)}°`));
+      row.append(el('span', 'dname', d === today ? 'Today' : dayFmt.format(new Date(d.datetime))), g, rain, el('span', 'dlow', `${Math.round(low)}°`), bar, el('span', 'dhigh', `${Math.round(high)}°`));
       return row;
     }));
     const dot = n.days.querySelector<HTMLElement>('.dot');

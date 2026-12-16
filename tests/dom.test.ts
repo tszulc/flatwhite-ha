@@ -233,6 +233,29 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     expect(card.daily).toEqual(daily);
   });
 
+  test('an overnight outage rolls the cached range forward and never labels tomorrow Today', async () => {
+    const { card, hass, root } = await setup();
+    try {
+      setSystemTime(new Date(2026, 6, 1, 23, 55));
+      card.daily = [1, 2, 4].map(day => ({datetime:new Date(2026, 6, day, 12).toISOString(), temperature:day, templow:0}));
+      const offline = { ...hass, callWS: async () => { throw Error('offline'); } };
+      card.hass = offline;
+      expect(root.querySelector('.range')?.textContent).toContain('H 1°');
+      setSystemTime(new Date(2026, 6, 2, 0, 10));
+      hass.states['weather.home'].last_changed = 'overnight';
+      card.hass = offline;
+      await settle();
+      expect(root.querySelector('.range')?.textContent).toContain('H 2°');
+      expect(root.querySelector('.dname')?.textContent).toBe('Today');
+      setSystemTime(new Date(2026, 6, 3, 12));
+      card.hass = offline;
+      await settle();
+      expect(root.querySelector('.range')?.textContent).toBe('');
+      expect(root.querySelector('.dname')?.textContent).not.toBe('Today');
+      expect(root.querySelector('.day .dot')).toBeNull();
+    } finally { setSystemTime(); }
+  });
+
   test('with forecasts', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.day').length).toBe(6);
