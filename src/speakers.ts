@@ -15,6 +15,7 @@ export class SpeakerControls {
   private next = button('Next track', 'mdi:skip-next', () => this.send('media_next_track'));
   private slider = el('input');
   private volume = el('span', 'volume-value');
+  private adjusting = false;
   selected: string;
 
   constructor(private hass: Hass, private speakers: Speaker[], selected: string | undefined,
@@ -45,7 +46,8 @@ export class SpeakerControls {
       choice.addEventListener('click', () => {
         if (this.selected === entity) return;
         this.selected = entity;
-        this.update(this.hass, true);
+        cancel();
+        this.update(this.hass);
       });
       this.buttons.set(entity, choice);
       picker.append(choice);
@@ -74,11 +76,19 @@ export class SpeakerControls {
         void this.hass.callService('media_player', 'volume_set', { entity_id: target, volume_level: value / 100 }).catch(() => {});
     });
     slider.addEventListener('input', () => {
+      this.adjusting = true;
       target = this.selected;
       this.volume.textContent = slider.value + '%';
       setVolume(Number(slider.value));
     });
-    slider.addEventListener('change', () => { target = this.selected; setVolume(Number(slider.value), true); });
+    slider.addEventListener('change', () => {
+      this.adjusting = false;
+      target = this.selected;
+      setVolume(Number(slider.value), true);
+    });
+    const cancel = () => { this.adjusting = false; target = ''; };
+    slider.addEventListener('blur', cancel);
+    slider.addEventListener('pointercancel', cancel);
     volume.append(icon('mdi:volume-low'), slider, this.volume);
     const info = el('button', 'open-player', 'Open player');
     info.addEventListener('click', () => moreInfo(this.card, this.selected));
@@ -91,7 +101,7 @@ export class SpeakerControls {
       void this.run(id, () => this.hass.callService('media_player', service, { entity_id: id }));
   }
 
-  update(hass: Hass, selectionChanged = false) {
+  update(hass: Hass) {
     this.hass = hass;
     const e = hass.states[this.selected];
     const available = connected(hass) && validState(e?.state);
@@ -116,8 +126,8 @@ export class SpeakerControls {
     setChildren(this.play, playing ? 'pause' : 'play', () => [icon(playing ? 'mdi:pause' : 'mdi:play')]);
     this.play.setAttribute('aria-label', playing ? 'Pause playback' : 'Resume playback');
     this.slider.disabled = !available || !(features & 4);
-    const root = this.slider.getRootNode() as ShadowRoot | Document;
-    if (selectionChanged || (root.activeElement !== this.slider && !this.slider.matches(':active'))) {
+    if (this.slider.disabled) this.adjusting = false;
+    if (!this.adjusting) {
       const value = Math.round(Number(e?.attributes.volume_level || 0) * 100);
       this.slider.value = String(value);
       syncRange(this.slider);

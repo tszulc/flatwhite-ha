@@ -789,6 +789,26 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(photo(a.root)).toBe(photo(b.root));
   });
 
+  test('a focused slider follows external volume changes after the user finishes', async () => {
+    const { card, hass, root } = await setup();
+    const slider = root.querySelector<HTMLInputElement>('.media-card input')!;
+    const calls: any[] = [];
+    const live = { ...hass, callService: async (...args: any[]) => { calls.push(args); } };
+    card.hass = live;
+    slider.focus();
+    slider.value = '80';
+    slider.dispatchEvent(new Event('input'));
+    slider.dispatchEvent(new Event('change'));
+    live.states['media_player.living'].attributes.volume_level = 0.1;
+    card.hass = again(live);
+    expect(root.activeElement === slider).toBe(true);
+    expect(slider.value).toBe('10');
+    expect(slider.style.getPropertyValue('--v')).toBe('10%');
+    slider.value = String(Number(slider.value) + 1);
+    slider.dispatchEvent(new Event('change'));
+    expect(calls.at(-1)[2].volume_level).toBe(0.11);
+  });
+
   test('speaker selection controls playback, volume and player details', async () => {
     const { card, hass, root } = await setup();
     const id = 'media_player.kitchen';
@@ -802,6 +822,8 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(volume.style.getPropertyValue('--v')).toBe('30%');
     volume.focus();
     volume.value = '90';
+    volume.dispatchEvent(new Event('input'));
+    expect(calls.pop()).toEqual(['media_player','volume_set',{entity_id:'media_player.living',volume_level:0.9}]);
     card.hass = again(live);
     expect(volume.value).toBe('90');
     root.querySelector<HTMLButtonElement>(`.speaker[data-entity="${id}"]`)!.click();
@@ -809,9 +831,8 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(volume.style.getPropertyValue('--v')).toBe('20%');
     expect(root.querySelector('.track-title')?.textContent).toBe('Song');
     root.querySelector<HTMLButtonElement>('.play-button')!.click();
-    const slider = root.querySelector<HTMLInputElement>('.media-card input')!;
-    slider.value = '41';
-    slider.dispatchEvent(new Event('input'));
+    volume.value = '41';
+    volume.dispatchEvent(new Event('change'));
     expect(calls).toEqual([['media_player','media_play_pause',{entity_id:id}],
       ['media_player','volume_set',{entity_id:id,volume_level:0.41}]]);
     let shown = '';
