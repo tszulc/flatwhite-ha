@@ -115,7 +115,7 @@ export function monthToDate(daily: Point[], day: number, coveredFrom: number): {
   const prevStart = prev.getTime();
   let span = 0;
   while (addDays(monthStart, span) < day) span++;
-  const prevEnd = addDays(prevStart, span);
+  const prevEnd = Math.min(addDays(prevStart, span), addDays(monthStart, -1));
   const sum = (a: number, b: number) => daily.filter(p => { const s = startOfDay(p.start); return s >= a && s <= b; }).reduce((t, p) => t + p.change, 0);
   return { month: sum(monthStart, day), last: prevStart < coveredFrom ? null : sum(prevStart, prevEnd) };
 }

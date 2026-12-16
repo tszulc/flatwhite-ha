@@ -162,6 +162,12 @@ describe('WindowCache', () => {
 
 describe('monthToDate', () => {
   const daily = (from: number, n: number, kwh: number): Point[] => Array.from({ length: n }, (_, i) => ({ start: addDays(from, i), change: kwh }));
+  test('a shorter previous month never borrows days from this month', () => {
+    for (const [year, month, last] of [[2026, 3, 28], [2024, 3, 29], [2026, 5, 30]]) {
+      const start = D(year, month - 1, 1);
+      expect(monthToDate(daily(start, 62, 1), D(year, month, 31), start)).toEqual({ month: 31, last });
+    }
+  });
   test('month so far against the same days last month', () => {
     const data = daily(D(2026, 10, 1), 70, 10);
     expect(monthToDate(data, D(2026, 11, 5), D(2026, 10, 1))).toEqual({ month: 50, last: 50 });
