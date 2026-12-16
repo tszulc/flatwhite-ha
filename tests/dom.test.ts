@@ -199,6 +199,40 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     return { card, hass, root: card.shadowRoot as ShadowRoot };
   };
 
+  test('keeps forecasts during an outage and retries only the failed period', async () => {
+    const { card, hass } = await setup();
+    const calls: string[] = [];
+    hass.states['weather.home'].last_changed = 'refresh';
+    card.hass = { ...hass, callWS: async (msg: any) => {
+      calls.push(msg.service_data.type);
+      if (msg.service_data.type === 'daily') throw Error('offline');
+      return hass.callWS(msg);
+    }};
+    await settle();
+    expect(card.daily).toEqual(daily);
+    try {
+      setSystemTime(new Date(Date.now() + 6 * 60000));
+      card.hass = card.hass;
+      await settle();
+      expect(calls).toEqual(['daily','hourly','daily']);
+    } finally { setSystemTime(); }
+  });
+
+  test('late forecasts from a previous provider cannot replace the new ones', async () => {
+    const { card, hass } = await setup();
+    const old = Promise.withResolvers<any>();
+    hass.states['weather.home'].last_changed = 'old';
+    card.hass = { ...hass, callWS: () => old.promise };
+    card.setConfig({entity: 'weather.new'});
+    expect(card.daily).toEqual([]);
+    card.hass = { ...hass, states: { 'weather.new': hass.states['weather.home'] },
+      callWS: async () => ({response: {'weather.new': {forecast: daily}}}) };
+    await settle();
+    old.resolve({response: {'weather.home': {forecast: []}}});
+    await settle();
+    expect(card.daily).toEqual(daily);
+  });
+
   test('with forecasts', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.day').length).toBe(6);
