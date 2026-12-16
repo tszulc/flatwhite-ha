@@ -1085,6 +1085,33 @@ describe('Appliance cards: an identical update changes no DOM node', async () =>
       ent('sensor.p1s_ams_1_tray_1', 'PLA', { color: '#ff0000ff', active: true, remain: 80, name: 'Bambu PLA' }),
     ])).toBe(0);
   });
+  test('coffee logos refresh when folders change and ignore old image loads', async () => {
+    const { FlatwhiteCoffeeCard } = await import('../src/coffee');
+    const original = globalThis.Image;
+    const probes = new Map<string, Probe>();
+    class Probe {
+      onload?: () => void;
+      set src(url: string) { probes.set(url, this); }
+    }
+    globalThis.Image = Probe as unknown as typeof Image;
+    try {
+      const card = mount<any>(FlatwhiteCoffeeCard);
+      const folder = (photos: string) => card.setConfig({ entity: 'switch.micra', photos });
+      const logos = () => [...card.shadowRoot.querySelectorAll('header .maker, header h2')];
+      folder('/old');
+      folder('/new');
+      for (const [url, probe] of probes) if (url.startsWith('/old/')) probe.onload!();
+      await settle();
+      expect(logos()).toHaveLength(2);
+      for (const logo of logos()) expect(logo.textContent).toBeTruthy();
+      for (const [url, probe] of probes) if (url.startsWith('/new/')) probe.onload!();
+      await settle();
+      for (const logo of logos()) expect(logo.style.maskImage).toContain('/new/');
+      folder('/third');
+      for (const logo of logos()) expect(logo.textContent).toBeTruthy();
+    } finally { globalThis.Image = original; }
+  });
+
   test('La Marzocco', async () => {
     const { FlatwhiteCoffeeCard } = await import('../src/coffee');
     expect(await identical(FlatwhiteCoffeeCard, { entity: 'switch.micra' }, [ent('switch.micra', 'on')])).toBe(0);

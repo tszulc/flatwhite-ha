@@ -26,7 +26,7 @@ export class FlatwhiteCoffeeCard extends HTMLElement {
   private get key(){return 'flatwhite-coffee:'+this.config.entity;}
   private ensureDOM(){if(this.nodes.card)return;
     const style=el('style');style.textContent=css+glass;this.root.append(style);const card=el('ha-card' as any,'coffee') as HTMLElement;this.nodes.card=card;this.root.append(card);
-    const header=el('header');const heading=el('div','heading');const h=el('h2');this.nodes.title=h;heading.append(h);const maker=el('span','maker');maker.setAttribute('role','img');maker.setAttribute('aria-label','La Marzocco');maker.textContent='La Marzocco';void hasPhoto(photoUrl('la-marzocco.svg', this.config.photos)).then(ok=>{if(!ok)return;maker.textContent='';maker.classList.add('logo');maker.style.maskImage=`url("${photoUrl('la-marzocco.svg', this.config.photos)}")`;});heading.append(maker);header.append(heading);
+    const header=el('header');const heading=el('div','heading');const h=el('h2');this.nodes.title=h;heading.append(h);const maker=el('span','maker');maker.setAttribute('role','img');maker.setAttribute('aria-label','La Marzocco');this.nodes.maker=maker;heading.append(maker);header.append(heading);
     const menu=button('Machine appearance','mdi:dots-horizontal',()=>this.openSettings(),'icon-button settings');header.append(menu);this.nodes.power=button('Turn machine on','mdi:power',()=>void this.power(),'icon-button power');header.append(this.nodes.power);card.append(header);
     const body=el('div','body');const read=el('div','read');this.nodes.status=el('div','status');this.nodes.status.setAttribute('role','status');this.nodes.detail=el('div','detail');const reading=el('div','reading');this.nodes.value=el('span','value','—');this.nodes.unit=el('span','unit');reading.append(this.nodes.value,this.nodes.unit);this.nodes.caption=el('div','caption','Coffee target');read.append(this.nodes.status,this.nodes.detail,reading,this.nodes.caption);this.nodes.photo=el('img','photo');body.append(read,this.nodes.photo);card.append(body);
     const controls=el('div','controls');const temperature=el('div','control-row');this.nodes.tempLabel=el('span','','Temperature');const stepper=el('div','segmented');this.nodes.lower=button('Lower coffee target','mdi:minus',()=>void this.temperature(-1),'segment');this.nodes.raise=button('Raise coffee target','mdi:plus',()=>void this.temperature(1),'segment');stepper.append(this.nodes.lower,this.nodes.raise);temperature.append(this.nodes.tempLabel,stepper);
@@ -39,8 +39,26 @@ export class FlatwhiteCoffeeCard extends HTMLElement {
   }
   private openSettings(){this.syncSettings();this.sheet?.showModal();}
   private syncSettings(){const fill=(select:HTMLSelectElement|undefined,options:Record<string,string>,value:string)=>{if(!select)return;select.replaceChildren(...Object.entries(options).map(([key,label])=>{const o=el('option','',label);o.value=key;return o;}));select.value=value;};fill(this.modelSelect,{auto:'Automatic (Home Assistant)',...MODEL_LABELS},this.preferences.model||this.config.model||'auto');fill(this.finishSelect,Object.fromEntries(MODEL_COLOURS[this.model].map(c=>[c,COLOUR_LABELS[c]])),this.finish);fill(this.styleSelect,{signature:'La Marzocco · cream / brown',glass:'Liquid Glass'},this.cardStyle);}
+  private logo(node: HTMLElement, className: string, label: string, url: string) {
+    const key = JSON.stringify([url, label]);
+    if (node.dataset.shows === key) return;
+    node.dataset.shows = key;
+    node.classList.remove(className);
+    node.style.maskImage = 'none';
+    node.setAttribute('aria-label', label);
+    setText(node, label);
+    if (!url) return;
+    void hasPhoto(url).then(ok => {
+      if (!ok || node.dataset.shows !== key) return;
+      setText(node, '');
+      node.style.maskImage = `url("${url}")`;
+      node.classList.add(className);
+    });
+  }
   private update(){if(!this.nodes.card||!this.config.entity)return;const h=this.data;const b=this.bindings;const p=this.entity(this.config.entity);const on=p?.state==='on';const online=connected(h)&&validState(p?.state);const target=this.entity(b.coffeeTarget);const steam=this.entity(b.steamPower);const level=this.entity(b.steamLevel);const water=this.entity(b.water);const now=Date.now();const ready=parseTime(this.entity(b.coffeeReady)?.state);const brew=on&&this.entity(b.brewing)?.state==='on';const empty=water?.state==='on';const start=parseTime(this.entity(b.brewStart)?.state);const dark=this.getAttribute('appearance')?this.getAttribute('appearance')==='dark':h?.themes?.darkMode??matchMedia('(prefers-color-scheme:dark)').matches;const cls=`coffee ${dark?'dark':'light'} ${this.cardStyle==='glass'?'glass':'signature'}`;if(this.nodes.card.className!==cls)this.nodes.card.className=cls;
-    const title=this.config.title||MODEL_LABELS[this.model];const art=photoUrl(`wordmark-${this.model}.svg`, this.config.photos);const t=this.nodes.title;/* Set up once per model and title: redoing it on every update swapped the text node out and back in. */if(t.dataset.shows!==`${this.model}|${title}`){t.dataset.shows=`${this.model}|${title}`;setText(t,title);t.style.maskImage='none';t.classList.remove('wordmark');if(!this.config.title){const model=this.model;void hasPhoto(art).then(ok=>{if(!ok||this.model!==model||this.config.title)return;setText(t,'');t.style.maskImage=`url("${art}")`;t.classList.add('wordmark');t.setAttribute('aria-label',title);});}}
+    const title = this.config.title || MODEL_LABELS[this.model];
+    this.logo(this.nodes.maker, 'logo', 'La Marzocco', photoUrl('la-marzocco.svg', this.config.photos));
+    this.logo(this.nodes.title, 'wordmark', title, this.config.title ? '' : photoUrl(`wordmark-${this.model}.svg`, this.config.photos));
     const photo=this.nodes.photo as HTMLImageElement;bindPhoto(photo,photoUrl(`coffee-${this.model}-${this.finish}.webp`, this.config.photos));photo.alt=`La Marzocco ${MODEL_LABELS[this.model]} in ${COLOUR_LABELS[this.finish].toLowerCase()}`;
     setText(this.nodes.status,!online?'Unavailable':empty?'Refill water':!on?'Standby':brew?'Brewing':ready===undefined?'Powered on':ready>now?'Warming up':'Ready to brew');setText(this.nodes.detail,!online?'Check the Home Assistant connection':empty?'Fill the water tank to continue':on&&ready&&ready>now?`Coffee ready in ${countdown(ready,now)}`:on&&ready&&!brew?'Coffee boiler ready':'');
     const n=validState(target?.state)?Number(target?.state):NaN;const timer=brew&&!empty?shotTime(start,now):undefined;setText(this.nodes.value,timer||(brew&&!empty?'—':Number.isFinite(n)?String(n):'—'));setText(this.nodes.unit,brew&&!empty?'':Number.isFinite(n)?target?.attributes.unit_of_measurement||h?.config?.unit_system?.temperature||'°C':'');setText(this.nodes.caption,brew&&!empty?'Shot time':'Coffee target');setText(this.nodes.tempLabel,brew&&Number.isFinite(n)?`Temperature · ${n}${target?.attributes.unit_of_measurement||'°C'}`:'Temperature');
