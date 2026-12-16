@@ -18,7 +18,7 @@ import {FlatwhiteDishwasherCard} from './dishwasher';
 import {FlatwhitePrinterCard} from './printer';
 import {FlatwhiteNetworkCard,type NetworkConfig} from './network';
 import {ClimateControls,ClimateSection,climateStatus,degrees,roomTemperature,type Climate} from './climate';
-import {el,icon,button,moreInfo,readable,connected,loadPrefs,savePrefs,fillRanges,syncRange,throttle,setChildren,setStyleProp,setText,setAttr,type Hass,type Entity} from './types';
+import {validState,el,icon,button,moreInfo,readable,connected,loadPrefs,savePrefs,fillRanges,syncRange,throttle,setChildren,setStyleProp,setText,setAttr,type Hass,type Entity} from './types';
 import css from './home.css' with {type:'text'};
 import glass from './glass.css' with {type:'text'};
 import {Lighting} from './light';
@@ -326,7 +326,7 @@ for(const g of this.glanceNodes){const e=this.entity(g.id);let state=readable(e?
   private async toggleLight(light:Light){const e=this.entity(light.entity);if(!validState(e?.state)||!connected(this.data))return;const on=e!.state!=='on';this.nodes.error.hidden=true;this.intend(light.entity,on?'on':'off');this.update();await this.send(light.entity,on?'turn_on':'turn_off');}
   private async media(service:string){if(!validState(this.entity(this.selectedMedia)?.state))return;await this.run(this.selectedMedia,()=>this.data!.callService('media_player',service,{entity_id:this.selectedMedia}));}
 }
-function validState(s?:string){return !!s&&s!=='unknown'&&s!=='unavailable';}function validStateNumber(value:unknown){return value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));}
+function validStateNumber(value:unknown){return value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));}
 
 /** The overview's lights by room, in the room bar's order; lights whose room isn't shown come last, under "Other". */
 /** The overview's Lights by room: the room bar's rooms in its order, then rooms hidden from it (still by name), then "Other". */

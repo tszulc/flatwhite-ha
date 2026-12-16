@@ -4,9 +4,6 @@ export function parseTime(state: string | undefined) {
   const value = Date.parse(state);
   return Number.isFinite(value) ? value : undefined;
 }
-export function validState(state: string | undefined) {
-  return !!state && state !== "unavailable" && state !== "unknown";
-}
 export function countdown(at: number, now: number) {
   const seconds = Math.max(0, Math.ceil((at - now) / 1000));
   return seconds >= 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`;

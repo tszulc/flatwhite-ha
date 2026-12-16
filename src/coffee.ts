@@ -1,8 +1,8 @@
 import { photo as photoUrl, hasPhoto, bindPhoto } from './photos';
 import { MODEL_COLOURS, MODEL_LABELS, COLOUR_LABELS, detectModel, resolveColour, type MachineModel } from './lamarzocco/models';
 import { resolveBindings, type RegistryItem } from './lamarzocco/bindings';
-import { validState,parseTime,boilerState,boilerIndicator,waterTankStatus,countdown,shotTime } from './lamarzocco/state';
-import { el,icon,button,connected,loadPrefs,savePrefs,setText,type Hass } from './types';
+import { parseTime,boilerState,boilerIndicator,waterTankStatus,countdown,shotTime } from './lamarzocco/state';
+import { el,icon,button,validState,connected,loadPrefs,savePrefs,setText,type Hass } from './types';
 import css from './coffee.css' with {type:'text'};
 import glass from './glass.css' with { type: 'text' };
 export interface CoffeeConfig {

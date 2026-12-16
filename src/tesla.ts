@@ -1,4 +1,4 @@
-import { el, icon, connected, emitError, setChildren, setText, type Hass, type Entity } from './types';
+import { el, icon, validState, connected, emitError, setChildren, setText, type Hass, type Entity } from './types';
 import {wallboxReading,type ChargerContext} from './car-charger';
 import {powerLabel} from './energy-sources';
 import css from './tesla.css' with { type: 'text' };
@@ -94,7 +94,7 @@ export function carDataAge(hass: Hass, config?: TeslaConfig, now = Date.now()): 
   const ids = carIds(config);
   const times = (['charging', 'level', 'power'] as CarKey[]).map(key => {
     const e = hass.states[ids[key] ?? ''];
-    if (!e || !known(e.state)) return NaN;
+    if (!e || !validState(e.state)) return NaN;
     const reported = Date.parse(e.last_reported ?? '');
     return Number.isFinite(reported) ? reported : Date.parse(e.last_updated ?? '');
   }).filter(at => Number.isFinite(at) && at <= now);
@@ -229,7 +229,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     const id = this.ids[key];
     if (!id) return undefined;
     const live = this.data?.states[id];
-    if (live && known(live.state)) return live;
+    if (live && validState(live.state)) return live;
     const last = this.lastKnown[id];
     if (!last) return live;
     this.staleSince = Math.min(this.staleSince, last.t);
@@ -244,12 +244,12 @@ export class FlatwhiteTeslaCard extends HTMLElement {
       const id = this.ids[key];
       if (!id) continue;
       const live = this.data!.states[id];
-      if (live && known(live.state)) {
+      if (live && validState(live.state)) {
         if (this.lastKnown[id]?.s !== live.state || live.last_updated)
           this.lastKnown[id] = { s: live.state, t: Date.parse(live.last_updated || live.last_changed || '') || Date.now() };
       } else if (!this.lastKnown[id]) ids.push(id);
     }
-    if (ids.length && !known(this.data!.states[this.eid('level')]?.state)) void this.loadHistory(ids);
+    if (ids.length && !validState(this.data!.states[this.eid('level')]?.state)) void this.loadHistory(ids);
   }
 
   /** Look back one day first. Only missing readings need older history. */
@@ -271,7 +271,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
           const rows = res?.[id] ?? [];
           for (let i = rows.length - 1; i >= 0; i--) {
             const row = rows[i], state = row.s ?? row.state;
-            if (!known(state)) continue;
+            if (!validState(state)) continue;
             const t = row.lu ?? row.lc;
             snapshot[id] = { s: state, t: t ? t * 1000 : Date.parse(row.last_updated ?? '') || now };
             break;
@@ -384,8 +384,8 @@ export class FlatwhiteTeslaCard extends HTMLElement {
       const limitOn = this.e('limit_on')?.state === 'on';
       const list: (Action & { needs: CarKey })[] = [
         {
-          id: 'lock', needs: locked ? 'unlock_btn' : 'lock_btn', label: !known(doors) ? 'Lock' : locked ? 'Locked' : 'Unlocked',
-          glyph: !known(doors) ? 'mdi:lock-question' : locked ? 'mdi:lock' : 'mdi:lock-open-variant', active: locked,
+          id: 'lock', needs: locked ? 'unlock_btn' : 'lock_btn', label: !validState(doors) ? 'Lock' : locked ? 'Locked' : 'Unlocked',
+          glyph: !validState(doors) ? 'mdi:lock-question' : locked ? 'mdi:lock' : 'mdi:lock-open-variant', active: locked,
           run: press(locked ? 'unlock_btn' : 'lock_btn'), confirm: locked ? 'Tap again to unlock' : undefined, watch: { entity: this.eid('doors'), expected: locked ? 'on' : 'off' },
         },
         { id: 'climate', needs: precond ? 'precond_stop' : 'precond_start', label: precond ? 'Climate on' : 'Climate', glyph: 'mdi:fan', active: precond, run: press(precond ? 'precond_stop' : 'precond_start'), watch: { entity: this.eid('precond'), expected: precond ? 'off' : 'on' } },
@@ -396,9 +396,9 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     }
     const lockState = this.e('lock')?.state;
     const locked = lockState === 'locked';
-    const lockKnown = known(lockState);
+    const lockKnown = validState(lockState);
     const climateState = this.e('climate')?.state;
-    const climateOn = known(climateState) && climateState !== 'off';
+    const climateOn = validState(climateState) && climateState !== 'off';
     const sentry = this.e('sentry')?.state === 'on';
     const portOpen = this.e('port')?.state === 'open';
     return [
@@ -535,9 +535,9 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     setText(n.name, this.config.name || (stellantis ? 'Car' : 'Tesla'));
     // Asleep cars report "unknown" until they wake: say so rather than guessing.
     const bits = stellantis
-      ? [this.e('moving')?.state === 'on' ? 'Driving' : this.e('engine')?.state === 'on' ? 'Engine on' : known(this.e('moving')?.state) ? 'Parked' : 'Not reporting']
+      ? [this.e('moving')?.state === 'on' ? 'Driving' : this.e('engine')?.state === 'on' ? 'Engine on' : validState(this.e('moving')?.state) ? 'Parked' : 'Not reporting']
       : [awake ? 'Awake' : statusState === 'off' || this.staleSince < Infinity ? 'Asleep' : 'Not reporting'];
-    bits.push(!known(lockState) ? 'Lock state unknown' : locked ? 'Locked' : 'Unlocked');
+    bits.push(!validState(lockState) ? 'Lock state unknown' : locked ? 'Locked' : 'Unlocked');
     if (sentry) bits.push('Sentry on');
     if (this.staleSince < Infinity) {
       const at = new Date(this.staleSince);
@@ -614,4 +614,3 @@ export function fullTime(at: Date, lang?: string, now = new Date()) {
   const sameDay = at.toDateString() === now.toDateString();
   return new Intl.DateTimeFormat(lang, sameDay ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(at);
 }
-function known(state?: string) { return !!state && state !== 'unknown' && state !== 'unavailable'; }
