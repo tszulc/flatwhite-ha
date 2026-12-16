@@ -138,6 +138,15 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   private armedTimer?: ReturnType<typeof setTimeout>;
   private ageTimer?: ReturnType<typeof setInterval>;
   private busy = '';
+  private commandRevision = 0;
+  private resetCommands() {
+    this.commandRevision++;
+    this.disarm();
+    if (this.pending) clearTimeout(this.pending.timer);
+    this.pending = undefined;
+    this.busy = '';
+    this.setError('');
+  }
   /** A command the car hasn't confirmed yet: which action, the watched entity and its expected state. */
   private pending?: { id: string; entity: string; expected: string; wallbox?: string; timer: ReturnType<typeof setTimeout> };
 
@@ -147,7 +156,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   setConfig(config: TeslaConfig) {
     if (!hasCar(config)) throw new Error('Set the Tesla entity prefix, e.g. my_model_3 (or the car\'s entities).');
     if (config.device !== this.config.device || JSON.stringify(carIds(config)) !== JSON.stringify(this.ids)) {
-      this.disarm();
+      this.resetCommands();
       this.lastKnown = {};
       this.historyRetry = 0;
     }
@@ -160,7 +169,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   set hass(value: Hass) { this.data = value; this.update(); }
   get hass() { return this.data as Hass; }
   connectedCallback() { this.build(); this.update(); if (!this.ageTimer) this.ageTimer = setInterval(() => this.update(), 60000); }
-  disconnectedCallback() { if (this.ageTimer) clearInterval(this.ageTimer); this.ageTimer = undefined; this.disarm(); if (this.pending) clearTimeout(this.pending.timer); this.pending = undefined; }
+  disconnectedCallback() { if (this.ageTimer) clearInterval(this.ageTimer); this.ageTimer = undefined; this.resetCommands(); }
   getCardSize() { return 6; }
   getGridOptions() { return { columns: 12, rows: 5, min_columns: 6, min_rows: 4 }; }
   static getStubConfig(hass: Hass) {
@@ -441,6 +450,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
       return;
     }
     this.disarm();
+    const revision = this.commandRevision;
     this.busy = action.id;
     this.setError('');
     this.update();
@@ -450,6 +460,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
       ? wallboxReading(this.data, this.config)?.entity : undefined;
     try {
       await action.run();
+      if (revision !== this.commandRevision) return;
       // The car confirms in its own time (seconds to a minute): keep saying so until the requested state arrives.
       if (action.watch?.entity) {
         this.pending = {
@@ -462,12 +473,15 @@ export class FlatwhiteTeslaCard extends HTMLElement {
         };
       }
     } catch (err) {
+      if (revision !== this.commandRevision) return;
       const message = `${action.label} didn't go through: ${(err as Error)?.message || 'the car may be asleep'}`;
       this.setError(message);
       emitError(this, message);
     } finally {
-      this.busy = '';
-      this.update();
+      if (revision === this.commandRevision) {
+        this.busy = '';
+        this.update();
+      }
     }
   }
 

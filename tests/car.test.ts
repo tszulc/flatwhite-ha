@@ -278,6 +278,33 @@ describe('Choosing a car by Home Assistant device', () => {
     return fixture;
   }
 
+  for (const timing of ['pending', 'late success', 'late error']) {
+    test(`reconfiguring a single card discards the previous command (${timing})`, async () => {
+      const { hass } = twoCars();
+      const [a, b] = discover(hass).tesla!.vehicles!;
+      const card = document.createElement('flatwhite-tesla-card') as any;
+      const command = Promise.withResolvers<void>();
+      card.setConfig(a); document.body.append(card);
+      card.hass = { ...hass, callService: () => command.promise };
+      const lock = card.shadowRoot.querySelector('.action');
+      lock.click(); lock.click();
+      if (timing === 'pending') {
+        command.resolve();
+        await Promise.resolve();
+        expect(lock.textContent).toContain('Sending');
+      }
+      card.setConfig(b);
+      if (timing === 'late error') command.reject(Error('previous car'));
+      else command.resolve();
+      await Promise.resolve(); await Promise.resolve();
+      expect(card.shadowRoot.querySelector('.busy') === null).toBe(true);
+      expect(card.shadowRoot.textContent).not.toContain('previous car');
+      const nextLock = card.shadowRoot.querySelector('.action');
+      nextLock.click();
+      expect(nextLock.textContent).toContain('Confirm');
+    });
+  }
+
   test('selects either German-named car, including its placement, without mixing entities', () => {
     const { hass } = twoCars();
     expect(discover(hass).tesla?.name).toBe('e-208');
