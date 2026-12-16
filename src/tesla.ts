@@ -139,7 +139,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   private ageTimer?: ReturnType<typeof setInterval>;
   private busy = '';
   /** A command the car hasn't confirmed yet: which action, the watched entity and its expected state. */
-  private pending?: { id: string; entity: string; expected: string; timer: ReturnType<typeof setTimeout> };
+  private pending?: { id: string; entity: string; expected: string; wallbox?: string; timer: ReturnType<typeof setTimeout> };
 
   static get observedAttributes() { return ['appearance', 'effects']; }
   attributeChangedCallback() { this.applyAppearance(); }
@@ -444,12 +444,16 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     this.busy = action.id;
     this.setError('');
     this.update();
+    // A sleeping car may already say 'off' while the charger is drawing power.
+    const wallbox = action.id === 'charge' && action.watch?.expected === 'off'
+      && this.data?.states[action.watch.entity]?.state === 'off'
+      ? wallboxReading(this.data, this.config)?.entity : undefined;
     try {
       await action.run();
       // The car confirms in its own time (seconds to a minute): keep saying so until the requested state arrives.
       if (action.watch?.entity) {
         this.pending = {
-          id: action.id, ...action.watch,
+          id: action.id, ...action.watch, wallbox,
           timer: setTimeout(() => {
             this.pending = undefined;
             this.setError(`No answer from the car yet. ${action.label} may still go through.`);
@@ -475,7 +479,14 @@ export class FlatwhiteTeslaCard extends HTMLElement {
 
   private renderActions() {
     // The car confirmed the pending command only when the requested state arrived.
-    if (this.pending && this.data?.states[this.pending.entity]?.state === this.pending.expected) { clearTimeout(this.pending.timer); this.pending = undefined; }
+    if (this.pending && this.data) {
+      const { entity, expected, wallbox } = this.pending;
+      const charger = wallbox ? wallboxReading(this.data, this.config) : undefined;
+      if (this.data.states[entity]?.state === expected && (!wallbox || (charger?.entity === wallbox && !charger.active))) {
+        clearTimeout(this.pending.timer);
+        this.pending = undefined;
+      }
+    }
     const list = this.actions();
     const host = this.nodes.actions;
     host.dataset.count = String(list.length);

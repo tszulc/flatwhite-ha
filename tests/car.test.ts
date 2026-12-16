@@ -520,6 +520,22 @@ describe('Wallbox readings alongside car telemetry', () => {
     hass.states['sensor.wallbox'].attributes.unit_of_measurement='kWh';expect(wallboxReading(hass,config)).toBeUndefined();
     hass.states['sensor.wallbox'].attributes.unit_of_measurement='kW';hass.states['sensor.wallbox'].state='10.2';hass.connection.connected=false;expect(wallboxReading(hass,config)).toBeUndefined();
   });
+  test('an unchanged off reading cannot confirm a stop while the wallbox is active', async () => {
+    const {hass, config} = fleet();
+    hass.states['binary_sensor.vr3_ladt'].state = 'off';
+    const card = document.createElement('flatwhite-tesla-card') as any;
+    card.setConfig(config); document.body.append(card); card.hass = hass;
+    const charge = card.shadowRoot.querySelectorAll('.action')[2];
+    charge.click(); charge.click();
+    await Promise.resolve(); await Promise.resolve();
+    expect(charge.textContent).toContain('Sending');
+    for (const state of ['unavailable', '10200', '0']) {
+      hass.states['sensor.wallbox'].state = state;
+      card.hass = hass;
+      expect(charge.classList.contains('busy')).toBe(state !== '0');
+    }
+  });
+
   test('wallbox activity preserves old car values and age, with stop still targeting the car', async () => {
     const {hass,config,calls}=fleet();const card=document.createElement('flatwhite-tesla-card') as any;
     card.setConfig(config);document.body.append(card);card.hass=hass;const root=card.shadowRoot as ShadowRoot;
