@@ -68,6 +68,7 @@ export class FlatwhiteVacuumCard extends HTMLElement {
     if (!config.entity?.startsWith('vacuum.')) throw new Error('Select a vacuum entity.');
     this.config = { ...config };
     this.build();
+    bindPhoto(this.nodes.product as HTMLImageElement, photoUrl('vacuum.webp', config.photos));
     this.update();
   }
   set hass(value: Hass) { this.data = value; this.update(); }
@@ -106,9 +107,8 @@ export class FlatwhiteVacuumCard extends HTMLElement {
     this.nodes.issue = el('span', 'issue'); this.nodes.issue.setAttribute('role', 'status'); this.nodes.issue.hidden = true;
     titles.append(this.nodes.name, this.nodes.status, this.nodes.issue);
     this.nodes.battery = el('span', 'chip');
-    const product = el('img', 'product');
+    const product = this.nodes.product = el('img', 'product');
     product.alt = '';
-    bindPhoto(product, photoUrl('vacuum.webp', this.config.photos));
     head.append(titles, this.nodes.battery, product);
 
     const map = el('div', 'map');

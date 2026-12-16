@@ -1085,6 +1085,36 @@ describe('Appliance cards: an identical update changes no DOM node', async () =>
       ent('sensor.p1s_ams_1_tray_1', 'PLA', { color: '#ff0000ff', active: true, remain: 80, name: 'Bambu PLA' }),
     ])).toBe(0);
   });
+  test('standalone appliances switch folders and ignore late photos', async () => {
+    const original = globalThis.Image;
+    const probes = new Map<string, Probe>();
+    class Probe {
+      onload?: () => void;
+      set src(url: string) { probes.set(url, this); }
+    }
+    globalThis.Image = Probe as unknown as typeof Image;
+    try {
+      for (const [cls, config, name] of [
+        [(await import('../src/tv')).FlatwhiteTvCard, {entity:'media_player.tv'}, 'tv'],
+        [(await import('../src/printer')).FlatwhitePrinterCard, {prefix:'p1s'}, 'printer'],
+        [(await import('../src/vacuum')).FlatwhiteVacuumCard, {entity:'vacuum.robo'}, 'vacuum'],
+        [(await import('../src/dishwasher')).FlatwhiteDishwasherCard, {prefix:'dw'}, 'dishwasher'],
+      ] as const) {
+        const card = mount<any>(cls);
+        card.setConfig({...config, photos:'/first'});
+        card.setConfig({...config, photos:'/second'});
+        const img = card.shadowRoot.querySelector('img.product, img.photo');
+        probes.get(`/second/${name}.webp`)!.onload!();
+        await settle();
+        probes.get(`/first/${name}.webp`)!.onload!();
+        await settle();
+        expect(img.getAttribute('src')).toBe(`/second/${name}.webp`);
+        card.setConfig(config);
+        expect(img.dataset.photo).toBe(`/local/flatwhite-home/photos/${name}.webp`);
+      }
+    } finally { globalThis.Image = original; }
+  });
+
   test('coffee logos refresh when folders change and ignore old image loads', async () => {
     const { FlatwhiteCoffeeCard } = await import('../src/coffee');
     const original = globalThis.Image;

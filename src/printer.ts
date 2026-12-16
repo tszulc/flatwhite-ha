@@ -48,6 +48,7 @@ export class FlatwhitePrinterCard extends HTMLElement {
     if (!config.prefix) throw new Error('Set the printer entity prefix, e.g. "p1s_01p00a3b0800406".');
     this.config = { ...config };
     this.build();
+    bindPhoto(this.nodes.product as HTMLImageElement, photoUrl('printer.webp', config.photos));
     this.update();
   }
   set hass(value: Hass) { this.data = value; this.update(); }
@@ -85,9 +86,8 @@ export class FlatwhitePrinterCard extends HTMLElement {
     this.nodes.chip = el('span', 'chip');
 
     // The printer's photo sits small in the header, like the vacuum's.
-    const product = el('img', 'product');
+    const product = this.nodes.product = el('img', 'product');
     (product as HTMLImageElement).alt = '';
-    bindPhoto(product as HTMLImageElement, photoUrl('printer.webp', this.config.photos));
     head.append(titles, this.nodes.chip, product);
 
     // Stage: camera while printing, otherwise the model preview of the last print.
