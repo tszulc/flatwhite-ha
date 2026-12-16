@@ -68,32 +68,51 @@ const YAML_REFUSAL = /yaml|not supported/i;
  * to paste instead (from the dashboard's card when there is exactly one, else from `card`, the card's own config).
  */
 export async function saveCustomise(hass: Hass, edits: Edit[], { card = {}, pathname = location.pathname }: { card?: Record<string, any>; pathname?: string } = {}): Promise<SaveResult> {
-  if (!hass.callWS) return { ok: false, reason: 'error', message: 'Not connected to Home Assistant' };
   const url_path = dashboardPath(pathname);
+  const conflict = { ok: false, reason: 'error', message: 'Dashboard changed during save. Review your edits and try again.' } as const;
+  if (saving.has(url_path)) return conflict;
+  saving.add(url_path);
   try {
-    let yamlMode = false;
-    if (url_path !== null) {
-      const dashboards: { url_path?: string; mode?: string }[] = await hass.callWS({ type: 'lovelace/dashboards/list' }) ?? [];
-      yamlMode = dashboards.find(d => d.url_path === url_path)?.mode === 'yaml';
-    }
-    const fresh = await hass.callWS({ type: 'lovelace/config', url_path });
-    const paths = findCards(fresh);
-    const found = paths.length === 1 ? at(fresh, paths[0]) : undefined;
-    const next = applyEdits(found ?? card, edits);
-    const yaml = customiseYaml(next, edits);
-    if (yamlMode) return { ok: false, reason: 'yaml-mode', yaml };
-    if (!paths.length) return { ok: false, reason: 'not-found', yaml };
-    if (paths.length > 1) return { ok: false, reason: 'several', yaml };
-    try {
-      await hass.callWS({ type: 'lovelace/config/save', url_path, config: replaceAt(fresh, paths[0], next) });
-    } catch (e) {
-      const message = messageOf(e);
-      return YAML_REFUSAL.test(message) ? { ok: false, reason: 'yaml-mode', yaml } : { ok: false, reason: 'error', message };
-    }
-    return { ok: true };
+    const save = () => writeDashboard(hass, edits, card, url_path, conflict);
+    const locks = globalThis.navigator?.locks;
+    if (!locks?.request) return await save();
+    return await locks.request(`flatwhite:save:${url_path ?? 'lovelace'}`, { ifAvailable: true },
+      lock => lock ? save() : Promise.resolve(conflict));
   } catch (e) {
     return { ok: false, reason: 'error', message: messageOf(e) };
+  } finally {
+    saving.delete(url_path);
   }
+}
+
+const saving = new Set<string | null>();
+
+async function writeDashboard(hass: Hass, edits: Edit[], card: Record<string, any>, url_path: string | null, conflict: SaveResult): Promise<SaveResult> {
+  if (!hass.callWS) return { ok: false, reason: 'error', message: 'Not connected to Home Assistant' };
+  let yamlMode = false;
+  if (url_path !== null) {
+    const dashboards: { url_path?: string; mode?: string }[] = await hass.callWS({ type: 'lovelace/dashboards/list' }) ?? [];
+    yamlMode = dashboards.find(d => d.url_path === url_path)?.mode === 'yaml';
+  }
+  const fresh = await hass.callWS({ type: 'lovelace/config', url_path });
+  const paths = findCards(fresh);
+  const found = paths.length === 1 ? at(fresh, paths[0]) : undefined;
+  const next = applyEdits(found ?? card, edits);
+  const yaml = customiseYaml(next, edits);
+  if (yamlMode) return { ok: false, reason: 'yaml-mode', yaml };
+  if (!paths.length) return { ok: false, reason: 'not-found', yaml };
+  if (paths.length > 1) return { ok: false, reason: 'several', yaml };
+  // Other browsers and the dashboard editor do not share our lock.
+  const latest = await hass.callWS({ type: 'lovelace/config', url_path });
+  if (JSON.stringify(latest) !== JSON.stringify(fresh)) return conflict;
+  try {
+    await hass.callWS({ type: 'lovelace/config/save', url_path, config: replaceAt(fresh, paths[0], next) });
+  } catch (e) {
+    const message = messageOf(e);
+    return YAML_REFUSAL.test(message) ? { ok: false, reason: 'yaml-mode', yaml } : { ok: false, reason: 'error', message };
+  }
+  return { ok: true };
+
 }
 
 /** Marks edit chrome: taps inside it work while customising; taps anywhere else are swallowed. */

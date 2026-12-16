@@ -115,6 +115,30 @@ describe('stored edits (an open session survives the dashboard reloading)', () =
 });
 
 describe('saveCustomise', () => {
+  test('refuses overlapping saves on the same dashboard and releases the lock', async () => {
+    const { hass, calls } = fakeHass({ config: dashboard(card) });
+    const save = () => saveCustomise(hass, edits, { pathname: '/lovelace' });
+    const first = save();
+    expect((await save()).ok).toBe(false);
+    expect((await first).ok).toBe(true);
+    expect(calls.filter(c => c.type === 'lovelace/config/save')).toHaveLength(1);
+    expect((await save()).ok).toBe(true);
+  });
+
+  test('stops before replacing another editor’s change', async () => {
+    const { hass, calls } = fakeHass({ config: dashboard(card) });
+    const read = hass.callWS!;
+    let reads = 0;
+    hass.callWS = async msg => {
+      const response = await read(msg);
+      if (msg.type === 'lovelace/config' && ++reads === 2) response.title = 'Edited elsewhere';
+      return response;
+    };
+    const result = await saveCustomise(hass, edits, { pathname: '/lovelace' });
+    expect(result).toMatchObject({ok:false, reason:'error'});
+    expect(calls.some(c => c.type === 'lovelace/config/save')).toBe(false);
+  });
+
   test('ok: saves the fresh dashboard with only this card replaced by the edited card', async () => {
     const fresh = dashboard(card);
     const { hass, calls } = fakeHass({ config: fresh, dashboards: [{ url_path: 'home-dash', mode: 'storage' }] });
