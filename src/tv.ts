@@ -11,6 +11,7 @@ export const DEFAULT_SCREEN = { left: 0.833, top: 1.689, width: 98.333, height: 
  * (optional `daily` site serving latest.webp + history.json), power, volume, mute, source and play / pause.
  */
 export interface TvConfig {
+  photos?: string;
   type?: string;
   entity: string;
   name?: string;
@@ -90,7 +91,7 @@ export class FlatwhiteTvCard extends HTMLElement {
     photo.alt = '';
     photo.hidden = true;
     const screen = el('div', 'screen');
-    const url = photoUrl('tv.webp');
+    const url = photoUrl('tv.webp', this.config.photos);
     const showPhoto = (on: boolean) => {
       const box = this.config.screen ?? DEFAULT_SCREEN;
       if (on && photo.getAttribute('src') !== url) photo.src = url;

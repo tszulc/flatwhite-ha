@@ -751,6 +751,21 @@ describe('Home card: an identical update changes no DOM node', async () => {
     root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-main')!.click();expect(shown).toBe('lock.front');
   });
 
+  test('two dashboards keep separate car photo folders on live updates', async () => {
+    const tag = define((await import('../src/tesla')).FlatwhiteTeslaCard);
+    const a = await setup(), b = await setup();
+    const car = { ...config, tesla: { prefix: 'example' } };
+    a.card.setConfig({ ...car, photos: '/local/custom/' });
+    b.card.setConfig(car);
+    const photo = (root: ShadowRoot) => root.querySelector(tag)?.shadowRoot?.querySelector('.car img')?.getAttribute('data-photo');
+    a.card.hass = again(a.hass);
+    b.card.hass = again(b.hass);
+    expect(photo(a.root)).toBe('/local/custom/car.webp');
+    expect(photo(b.root)).toBe('/local/flatwhite-home/photos/car.webp');
+    a.card.setConfig(car);
+    expect(photo(a.root)).toBe(photo(b.root));
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);

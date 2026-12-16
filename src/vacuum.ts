@@ -10,6 +10,7 @@ import { photo as photoUrl, bindPhoto } from './photos';
  * Companion entities are derived from the vacuum's object id.
  */
 export interface VacuumConfig {
+  photos?: string;
   type?: string;
   entity: string;
   name?: string;
@@ -107,7 +108,7 @@ export class FlatwhiteVacuumCard extends HTMLElement {
     this.nodes.battery = el('span', 'chip');
     const product = el('img', 'product');
     product.alt = '';
-    bindPhoto(product, photoUrl('vacuum.webp'));
+    bindPhoto(product, photoUrl('vacuum.webp', this.config.photos));
     head.append(titles, this.nodes.battery, product);
 
     const map = el('div', 'map');
