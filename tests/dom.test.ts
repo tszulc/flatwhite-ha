@@ -809,6 +809,30 @@ describe('Home card: an identical update changes no DOM node', async () => {
     expect(calls.at(-1)[2].volume_level).toBe(0.11);
   });
 
+  test.each(['pointerup', 'pointercancel'])('speaker selection stays fixed during a drag until %s', async end => {
+    const { card, hass, root } = await setup();
+    const id = 'media_player.kitchen';
+    const targets: string[] = [];
+    card.setConfig({ ...config, media: [...config.media, {entity:id, name:'Kitchen', room:'kitchen'}] });
+    card.hass = { ...hass, states: {...hass.states, [id]:ent(id,'playing',{volume_level:0.2,supported_features:4})},
+      callService: async (_domain:string, _service:string, data:any) => { targets.push(data.entity_id); } };
+    const slider = root.querySelector<HTMLInputElement>('.media-card input')!;
+    const kitchen = root.querySelector<HTMLButtonElement>(`.speaker[data-entity="${id}"]`)!;
+    slider.dispatchEvent(new PointerEvent('pointerdown', {pointerId:1, button:0}));
+    slider.dispatchEvent(new Event('input'));
+    window.dispatchEvent(new PointerEvent('pointerup', {pointerId:2}));
+    kitchen.click();
+    expect(kitchen.getAttribute('aria-checked')).toBe('false');
+    slider.value = '81';
+    slider.dispatchEvent(new Event('input'));
+    window.dispatchEvent(new PointerEvent(end, {pointerId:1}));
+    if (end === 'pointerup') slider.dispatchEvent(new Event('change'));
+    kitchen.click();
+    expect(kitchen.getAttribute('aria-checked')).toBe('true');
+    expect(slider.value).toBe('20');
+    expect(targets).toEqual(Array(end === 'pointerup' ? 2 : 1).fill('media_player.living'));
+  });
+
   test('speaker selection controls playback, volume and player details', async () => {
     const { card, hass, root } = await setup();
     const id = 'media_player.kitchen';

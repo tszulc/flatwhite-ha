@@ -28,6 +28,7 @@ export class SpeakerControls {
     picker.setAttribute('role', 'radiogroup');
     picker.setAttribute('aria-label', 'Speaker');
     picker.hidden = speakers.length < (customising ? 1 : 2);
+    let drag: number | undefined;
     for (const speaker of speakers) {
       const {entity, name} = speaker;
       const choice = el('button', 'speaker');
@@ -44,7 +45,7 @@ export class SpeakerControls {
       bindFirstPhoto(pic, kind.files.map(file => photo(file, folder)), glyph);
       choice.append(pic, glyph, el('span', 'speaker-name', name.replace(/^Living room /, '')));
       choice.addEventListener('click', () => {
-        if (this.selected === entity) return;
+        if (drag !== undefined || this.selected === entity) return;
         this.selected = entity;
         cancel();
         this.update(this.hass);
@@ -88,7 +89,22 @@ export class SpeakerControls {
     });
     const cancel = () => { this.adjusting = false; target = ''; };
     slider.addEventListener('blur', cancel);
-    slider.addEventListener('pointercancel', cancel);
+    // A second finger must not redirect an in-progress drag to a different room.
+    slider.addEventListener('pointerdown', event => {
+      if (drag !== undefined || event.button !== 0) return;
+      drag = event.pointerId;
+      const controller = new AbortController();
+      const finish = (end?: PointerEvent) => {
+        if (end && end.pointerId !== drag) return;
+        if (end?.type !== 'pointerup') cancel();
+        drag = undefined;
+        controller.abort();
+      };
+      const options = {capture: true, signal: controller.signal};
+      window.addEventListener('pointerup', finish, options);
+      window.addEventListener('pointercancel', finish, options);
+      window.addEventListener('blur', () => finish(), {signal: controller.signal});
+    });
     volume.append(icon('mdi:volume-low'), slider, this.volume);
     const info = el('button', 'open-player', 'Open player');
     info.addEventListener('click', () => moreInfo(this.card, this.selected));
