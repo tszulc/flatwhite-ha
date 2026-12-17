@@ -468,7 +468,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
       await action.run();
       if (revision !== this.commandRevision) return;
       // The car confirms in its own time (seconds to a minute): keep saying so until the requested state arrives.
-      if (action.watch?.entity) {
+      if (action.watch && (action.watch.entity || wallbox)) {
         this.pending = {
           id: action.id, ...action.watch, wallbox,
           timer: setTimeout(() => {
@@ -502,7 +502,9 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     if (this.pending && this.data) {
       const { entity, expected, wallbox } = this.pending;
       const charger = wallbox ? wallboxReading(this.data, this.config) : undefined;
-      if (this.data.states[entity]?.state === expected && (!wallbox || (charger?.entity === wallbox && !charger.active))) {
+      const carConfirmed = !entity || this.data.states[entity]?.state === expected;
+      const chargerConfirmed = !wallbox || (charger?.entity === wallbox && !charger.active);
+      if (carConfirmed && chargerConfirmed) {
         clearTimeout(this.pending.timer);
         this.pending = undefined;
       }

@@ -579,6 +579,27 @@ describe('Wallbox readings alongside car telemetry', () => {
     hass.states['sensor.wallbox'].attributes.unit_of_measurement='kWh';expect(wallboxReading(hass,config)).toBeUndefined();
     hass.states['sensor.wallbox'].attributes.unit_of_measurement='kW';hass.states['sensor.wallbox'].state='10.2';hass.connection.connected=false;expect(wallboxReading(hass,config)).toBeUndefined();
   });
+  test('without a car charging sensor, the assigned wallbox alone confirms stop', async () => {
+    const {hass, config, calls} = fleet();
+    config.charger = 'sensor.wallbox';
+    delete config.entities!.charging;
+    delete hass.states['binary_sensor.vr3_ladt'];
+    const card = document.createElement('flatwhite-tesla-card') as any;
+    card.setConfig(config); document.body.append(card); card.hass = hass;
+    const charge = card.shadowRoot.querySelectorAll('.action')[2];
+    charge.click(); charge.click();
+    await Promise.resolve(); await Promise.resolve();
+    expect(charge.textContent).toContain('Sending');
+    charge.click(); charge.click();
+    expect(calls).toEqual([['button','press',{entity_id:'button.vr3_laden_stopp'}]]);
+    hass.states['sensor.wallbox'].state = 'unavailable';
+    card.hass = hass;
+    expect(charge.textContent).toContain('Sending');
+    hass.states['sensor.wallbox'].state = '0';
+    card.hass = hass;
+    expect(charge.classList.contains('busy')).toBe(false);
+  });
+
   test.each(['on', 'off', 'unavailable', 'unknown'])('stop waits for the active wallbox when the car initially reports %s', async initial => {
     const {hass, config} = fleet();
     if (initial !== 'off') config.charger = 'sensor.wallbox';
