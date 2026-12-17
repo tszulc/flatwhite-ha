@@ -441,6 +441,12 @@ export class FlatwhiteTeslaCard extends HTMLElement {
 
   private async press(action: Action) {
     if (this.busy || this.pending) return;
+    // A status update can turn Stop into Start or Unlock into Lock between taps.
+    if (this.armed === action.id && !action.confirm && Date.now() < this.armedUntil) {
+      this.disarm();
+      this.update();
+      return;
+    }
     if (action.confirm && (this.armed !== action.id || Date.now() >= this.armedUntil)) {
       this.armed = action.id;
       this.armedUntil = Date.now() + CONFIRM_MS;
@@ -518,7 +524,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
         this.actionButtons[action.id] = b;
       }
       b.onclick = () => void this.press(action);
-      const armed = this.armed === action.id;
+      const armed = !!action.confirm && this.armed === action.id;
       b.classList.toggle('active', !!action.active);
       b.classList.toggle('armed', armed);
       b.querySelector('ha-icon')?.setAttribute('icon', action.glyph);

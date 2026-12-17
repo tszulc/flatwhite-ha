@@ -166,6 +166,25 @@ describe('Car card with a Stellantis car', () => {
     expect(text(root, '.range')).toBe('120 km');
   });
 
+  test.each([
+    ['binary_sensor.vr3_ladt', 'on', 'off', 2, 'button.vr3_laden_start'],
+    ['binary_sensor.vr3_turen', 'off', 'on', 0, 'button.vr3_verriegeln'],
+  ] as const)('a change to %s between taps cannot send the opposite command', async (id, before, after, index, target) => {
+    const { card, root, hass, calls } = setup({ [id]: before });
+    const control = root.querySelectorAll<HTMLButtonElement>('.action')[index];
+    control.click();
+    expect(control.textContent).toContain('Confirm');
+    hass.states[id].state = after;
+    card.hass = { ...hass };
+    control.click();
+    await Promise.resolve();
+    expect(calls).toHaveLength(0);
+    expect(control.classList.contains('armed')).toBe(false);
+    control.click();
+    await Promise.resolve();
+    expect(calls).toEqual([['button', 'press', {entity_id: target}]]);
+  });
+
   test('unlock asks first, then presses the unlock button', async () => {
     const { root, calls } = setup();
     const lock = root.querySelector('.action') as HTMLButtonElement;
