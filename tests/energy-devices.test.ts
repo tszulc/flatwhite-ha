@@ -130,3 +130,20 @@ test('energy units follow the highest bar, including the 5 kWh boundary and rang
   }
   card.disconnectedCallback();
 });
+
+test('an old meter cannot repopulate the summary or a cached window', async () => {
+  const card = document.createElement('fw-energy-devices-test') as any;
+  const old = Promise.withResolvers<any>();
+  const start = Date.now() - 3600000;
+  card.setConfig({ statistic: 'sensor.old' });
+  card.data = { states: {}, callWS: async (msg: any) => msg.statistic_ids[0] === 'sensor.old'
+    ? old.promise : { 'sensor.new': [{start, change: 2}] } };
+  const summary = card.refresh();
+  const window = card.loadWindow(1, 2);
+  card.setConfig({ statistic: 'sensor.new' });
+  await card.loadWindow(1, 2);
+  old.resolve({ 'sensor.old': [{start, change: 99}] });
+  await Promise.all([summary, window]);
+  expect(card.hourly[0].change).toBe(2);
+  expect(card.cached(1, 2).hourly[0].change).toBe(2);
+});

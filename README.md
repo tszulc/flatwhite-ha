@@ -204,6 +204,8 @@ If you're a Home Assistant admin, the pencil in the left rail opens **Customise*
 
 Hidden things stay on the page while you customise, faded, so you can bring them back. Press **Done** to save or **Cancel** to drop your changes.
 
+Flatwhite checks for dashboard changes before saving. If it detects a conflict, your edits stay open for review. Avoid saving from two devices at once. A change made between the final check and the save can still be overwritten.
+
 Done saves to the dashboard itself, so it looks the same on every device and everyone sees it. Your changes go under the card's `customise:` and `placement:` keys, which you can see and edit in the card's YAML. Nothing else in the card changes. If the dashboard is kept in a YAML file, or has more than one Flatwhite card, Flatwhite can't save it for you. In that case Done shows the YAML to paste into the card, with a Copy button.
 
 ## Configuration

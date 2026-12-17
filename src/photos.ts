@@ -9,14 +9,8 @@ import type { Hass } from './types';
  * See the README for the file names. Any photo that is missing simply isn't shown,
  * and the card falls back to an icon or a drawn shape.
  */
-let base = '/local/flatwhite-home/photos';
-
-/** Override the folder (the `photos:` option of the Flatwhite Home card). */
-export function setPhotoBase(path?: string) {
-  if (path) base = path.replace(/\/$/, '');
-}
-
-export function photo(file: string) {
+export function photo(file: string, folder?: string) {
+  const base = folder ? folder.replace(/\/$/, '') : '/local/flatwhite-home/photos';
   return `${base}/${file}`;
 }
 

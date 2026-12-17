@@ -115,6 +115,57 @@ describe('stored edits (an open session survives the dashboard reloading)', () =
 });
 
 describe('saveCustomise', () => {
+  test('a lock held in another tab prevents any dashboard write until released', async () => {
+    const { hass, calls } = fakeHass({ config: dashboard(card) });
+    const original = Object.getOwnPropertyDescriptor(navigator, 'locks');
+    const requests: unknown[] = [];
+    let available = false;
+    const locks = {
+      request(name: string, options: LockOptions, run: (lock: {name: string} | null) => Promise<unknown>) {
+        requests.push([name, options]);
+        return run(available ? {name} : null);
+      },
+    };
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks });
+    try {
+      const save = () => saveCustomise(hass, edits, { pathname: '/home-dash/main' });
+      expect(await save()).toMatchObject({ok:false, reason:'error', message:expect.stringContaining('try again')});
+      expect(requests).toEqual([['flatwhite:save:home-dash', {ifAvailable:true}]]);
+      expect(calls).toHaveLength(0);
+      available = true;
+      expect(await save()).toEqual({ok:true});
+      expect(requests).toHaveLength(2);
+      expect(calls.filter(c => c.type === 'lovelace/config/save')).toHaveLength(1);
+    } finally {
+      if (original) Object.defineProperty(navigator, 'locks', original);
+      else Reflect.deleteProperty(navigator, 'locks');
+    }
+  });
+
+  test('refuses overlapping saves on the same dashboard and releases the lock', async () => {
+    const { hass, calls } = fakeHass({ config: dashboard(card) });
+    const save = () => saveCustomise(hass, edits, { pathname: '/lovelace' });
+    const first = save();
+    expect((await save()).ok).toBe(false);
+    expect((await first).ok).toBe(true);
+    expect(calls.filter(c => c.type === 'lovelace/config/save')).toHaveLength(1);
+    expect((await save()).ok).toBe(true);
+  });
+
+  test('stops before replacing another editor’s change', async () => {
+    const { hass, calls } = fakeHass({ config: dashboard(card) });
+    const read = hass.callWS!;
+    let reads = 0;
+    hass.callWS = async msg => {
+      const response = await read(msg);
+      if (msg.type === 'lovelace/config' && ++reads === 2) response.title = 'Edited elsewhere';
+      return response;
+    };
+    const result = await saveCustomise(hass, edits, { pathname: '/lovelace' });
+    expect(result).toMatchObject({ok:false, reason:'error'});
+    expect(calls.some(c => c.type === 'lovelace/config/save')).toBe(false);
+  });
+
   test('ok: saves the fresh dashboard with only this card replaced by the edited card', async () => {
     const fresh = dashboard(card);
     const { hass, calls } = fakeHass({ config: fresh, dashboards: [{ url_path: 'home-dash', mode: 'storage' }] });

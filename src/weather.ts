@@ -99,7 +99,8 @@ export class FlatwhiteWeatherCard extends HTMLElement {
   private daily: Forecast[] = [];
   private hourly: Forecast[] = [];
   private fetchedFor = '';
-  private fetchedAt = 0;
+  private forecastRequest = 0;
+  private nextForecast = { daily: 0, hourly: 0 };
   private timer?: ReturnType<typeof setInterval>;
   private alertSignature = '';
   private alertDetails?: Partial<Record<AlertType, AlertDetail[]>>;
@@ -130,7 +131,10 @@ export class FlatwhiteWeatherCard extends HTMLElement {
 
   setConfig(config: WeatherConfig) {
     if (!config.entity?.startsWith('weather.')) throw new Error('Select a weather entity.');
-    if (config.entity !== this.config.entity) { this.alertSignature = ''; this.resetAlertDetails(); }
+    if (config.entity !== this.config.entity) { this.alertSignature = ''; this.resetAlertDetails();
+      this.forecastRequest++;
+      this.fetchedFor = '';
+      this.daily = []; this.hourly = []; }
     this.config = { ...config };
     this.build();
     this.update();
@@ -204,18 +208,32 @@ export class FlatwhiteWeatherCard extends HTMLElement {
   private async fetchForecasts() {
     const e = this.entity;
     if (!e || !this.data?.callWS) return;
-    const key = `${this.config.entity}|${e.last_changed ?? ''}`;
-    if (this.fetchedFor === key && Date.now() - this.fetchedAt < 30 * 60000) return;
-    this.fetchedFor = key;
-    this.fetchedAt = Date.now();
+    const entity = this.config.entity;
+    const key = `${entity}|${e.last_changed ?? ''}`;
+    if (key !== this.fetchedFor) {
+      this.fetchedFor = key;
+      this.forecastRequest++;
+      this.nextForecast = { daily: 0, hourly: 0 };
+    }
+    const request = this.forecastRequest;
     const get = async (type: 'daily' | 'hourly') => {
+      if (Date.now() < this.nextForecast[type]) return;
+      this.nextForecast[type] = Infinity;
       try {
-        const r = await this.data!.callWS!({ type: 'call_service', domain: 'weather', service: 'get_forecasts', service_data: { type }, target: { entity_id: this.config.entity }, return_response: true });
-        return (r?.response?.[this.config.entity]?.forecast ?? []) as Forecast[];
-      } catch { return []; }
+        const result = await this.data!.callWS!({ type: 'call_service', domain: 'weather', service: 'get_forecasts', service_data: { type }, target: { entity_id: entity }, return_response: true });
+        if (request !== this.forecastRequest) return;
+        const forecast = result?.response?.[entity]?.forecast;
+        if (!Array.isArray(forecast)) throw Error('Missing forecast');
+        this[type] = forecast;
+        this.nextForecast[type] = Date.now() + 30 * 60000;
+      } catch {
+        if (request !== this.forecastRequest) return;
+        this.nextForecast[type] = Date.now() + 5 * 60000;
+      }
     };
-    [this.daily, this.hourly] = await Promise.all([get('daily'), get('hourly')]);
-    this.render();
+    if (Object.values(this.nextForecast).every(time => time > Date.now())) return;
+    await Promise.all([get('daily'), get('hourly')]);
+    if (request === this.forecastRequest) this.render();
   }
 
   private update() {
@@ -350,7 +368,9 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     setStyleProp(n.glyph, '--tint', lk.tint);
     setText(n.temp, Number.isFinite(Number(a.temperature)) ? `${Math.round(Number(a.temperature))}°` : '–');
     setText(n.cond, WORDS[cond] ?? cond.replace(/-/g, ' '));
-    const today = this.daily[0];
+    const midnight = new Date(now).setHours(0, 0, 0, 0);
+    const days = this.daily.filter(d => new Date(d.datetime).getTime() >= midnight).slice(0, 6);
+    const today = days.find(d => new Date(d.datetime).toDateString() === now.toDateString());
     setText(n.range, today ? `H ${Math.round(today.temperature ?? 0)}°  L ${Math.round(today.templow ?? 0)}°` : '');
 
     // Feels like, wind (arrow points where it blows to), humidity, UV.
@@ -394,15 +414,14 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     if (hoursChanged) this.updateHourEdges();
 
     // Days: one shared min..max scale across the week.
-    const days = this.daily.slice(0, 6);
     const lo = Math.min(...days.map((d) => d.templow ?? d.temperature ?? 0));
     const hi = Math.max(...days.map((d) => d.temperature ?? 0));
     const span = Math.max(1, hi - lo);
     const dayFmt = new Intl.DateTimeFormat(this.locale, { weekday: 'short' });
     const current = Number(a.temperature);
     // The rows change with the forecast; the current temperature only moves today's dot (below).
-    const daysKey = JSON.stringify([this.locale, Number.isFinite(current), days]);
-    setChildren(n.days, daysKey, () => days.map((d, i) => {
+    const daysKey = JSON.stringify([this.locale, Number.isFinite(current), today?.datetime, days]);
+    setChildren(n.days, daysKey, () => days.map(d => {
       const when = new Date(d.datetime);
       const row = el('div', 'day');
       const l = weatherLook(d.condition, new Date(when.setHours(12)));
@@ -415,12 +434,12 @@ export class FlatwhiteWeatherCard extends HTMLElement {
       fill.style.right = `${100 - ((high - lo) / span) * 100}%`;
       fill.style.background = `linear-gradient(90deg, ${tempColor(low)}, ${tempColor(high)})`;
       bar.append(fill);
-      if (i === 0 && Number.isFinite(current)) {
+      if (d === today && Number.isFinite(current)) {
         bar.append(el('span', 'dot'));
       }
       const amount = precipitation(d);
       const rain = el('span', 'drain', amount.text); rain.title = amount.title;
-      row.append(el('span', 'dname', i === 0 ? 'Today' : dayFmt.format(new Date(d.datetime))), g, rain, el('span', 'dlow', `${Math.round(low)}°`), bar, el('span', 'dhigh', `${Math.round(high)}°`));
+      row.append(el('span', 'dname', d === today ? 'Today' : dayFmt.format(new Date(d.datetime))), g, rain, el('span', 'dlow', `${Math.round(low)}°`), bar, el('span', 'dhigh', `${Math.round(high)}°`));
       return row;
     }));
     const dot = n.days.querySelector<HTMLElement>('.dot');

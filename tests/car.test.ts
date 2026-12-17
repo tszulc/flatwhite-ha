@@ -104,6 +104,87 @@ describe('Car card with a Stellantis car', () => {
     expect(labels(root)).toEqual(['Locked', 'Climate', 'Charge', 'Limit 80%']);
   });
 
+  test('reconnecting or an expired confirmation requires two fresh taps', () => {
+    const { card, root, calls } = setup();
+    const lock = root.querySelector<HTMLButtonElement>('.action')!;
+    lock.click();
+    card.remove();
+    document.body.append(card);
+    lock.click();
+    expect(calls).toHaveLength(0);
+    card.armedUntil = Date.now() - 1;
+    lock.click();
+    expect(calls).toHaveLength(0);
+    expect(lock.textContent).toContain('Confirm');
+  });
+
+  test('an unavailable door sensor cannot acknowledge unlock', async () => {
+    const { root, card, hass } = setup();
+    const lock = root.querySelector<HTMLButtonElement>('.action')!;
+    lock.click(); lock.click();
+    await Promise.resolve(); await Promise.resolve();
+    for (const state of ['unavailable', 'unknown', 'off', 'on']) {
+      hass.states['binary_sensor.vr3_turen'].state = state;
+      card.hass = { ...hass };
+      expect(lock.classList.contains('busy')).toBe(state !== 'on');
+    }
+  });
+
+  test('sleep uses the latest live battery value even after a delayed history response', async () => {
+    const { card, hass, root } = setup({ 'sensor.vr3_batterie': 'unknown' });
+    const history = Promise.withResolvers<any>();
+    const id = 'sensor.vr3_batterie';
+    card.hass = { ...hass, callWS: () => history.promise };
+    hass.states[id].state = '80';
+    card.hass = hass;
+    hass.states[id].state = 'unknown';
+    card.hass = hass;
+    history.resolve({ [id]: [{ s: '40' }] });
+    await history.promise;
+    expect(text(root, '.level')).toBe('80');
+  });
+
+  test('history retries after failure and only expands missing readings', async () => {
+    const battery = 'sensor.vr3_batterie', range = 'sensor.vr3_reichweite';
+    const { card, hass, root } = setup({ [battery]: 'unknown', [range]: 'unknown' });
+    const calls: any[] = [];
+    const live = { ...hass, callWS: async (msg: any) => {
+      calls.push(msg);
+      if (calls.length === 1) throw Error('offline');
+      return msg.end_time ? { [range]: [{s:'120'}] } : { [battery]: [{s:'40'}] };
+    }};
+    card.hass = live;
+    await Promise.resolve();
+    card.historyRetry = 0;
+    card.hass = live;
+    await Promise.resolve(); await Promise.resolve();
+    expect(calls).toHaveLength(3);
+    expect(calls[1].entity_ids.sort()).toEqual([battery, range]);
+    expect(calls[2].entity_ids).toEqual([range]);
+    expect(calls[2].end_time).toBe(calls[1].start_time);
+    expect(text(root, '.level')).toBe('40');
+    expect(text(root, '.range')).toBe('120 km');
+  });
+
+  test.each([
+    ['binary_sensor.vr3_ladt', 'on', 'off', 2, 'button.vr3_laden_start'],
+    ['binary_sensor.vr3_turen', 'off', 'on', 0, 'button.vr3_verriegeln'],
+  ] as const)('a change to %s between taps cannot send the opposite command', async (id, before, after, index, target) => {
+    const { card, root, hass, calls } = setup({ [id]: before });
+    const control = root.querySelectorAll<HTMLButtonElement>('.action')[index];
+    control.click();
+    expect(control.textContent).toContain('Confirm');
+    hass.states[id].state = after;
+    card.hass = { ...hass };
+    control.click();
+    await Promise.resolve();
+    expect(calls).toHaveLength(0);
+    expect(control.classList.contains('armed')).toBe(false);
+    control.click();
+    await Promise.resolve();
+    expect(calls).toEqual([['button', 'press', {entity_id: target}]]);
+  });
+
   test('unlock asks first, then presses the unlock button', async () => {
     const { root, calls } = setup();
     const lock = root.querySelector('.action') as HTMLButtonElement;
@@ -216,6 +297,33 @@ describe('Choosing a car by Home Assistant device', () => {
     return fixture;
   }
 
+  for (const timing of ['pending', 'late success', 'late error']) {
+    test(`reconfiguring a single card discards the previous command (${timing})`, async () => {
+      const { hass } = twoCars();
+      const [a, b] = discover(hass).tesla!.vehicles!;
+      const card = document.createElement('flatwhite-tesla-card') as any;
+      const command = Promise.withResolvers<void>();
+      card.setConfig(a); document.body.append(card);
+      card.hass = { ...hass, callService: () => command.promise };
+      const lock = card.shadowRoot.querySelector('.action');
+      lock.click(); lock.click();
+      if (timing === 'pending') {
+        command.resolve();
+        await Promise.resolve();
+        expect(lock.textContent).toContain('Sending');
+      }
+      card.setConfig(b);
+      if (timing === 'late error') command.reject(Error('previous car'));
+      else command.resolve();
+      await Promise.resolve(); await Promise.resolve();
+      expect(card.shadowRoot.querySelector('.busy') === null).toBe(true);
+      expect(card.shadowRoot.textContent).not.toContain('previous car');
+      const nextLock = card.shadowRoot.querySelector('.action');
+      nextLock.click();
+      expect(nextLock.textContent).toContain('Confirm');
+    });
+  }
+
   test('selects either German-named car, including its placement, without mixing entities', () => {
     const { hass } = twoCars();
     expect(discover(hass).tesla?.name).toBe('e-208');
@@ -291,6 +399,7 @@ describe('Choosing a car by Home Assistant device', () => {
     expect(calls).toEqual([['button', 'press', { entity_id: 'button.vr4_klima_start' }]]);
     expect(active().querySelector('.busy')?.textContent).toContain('Sending');
     choose('e-208');
+    expect(active().querySelector('.armed')).toBeNull();
     expect(active().querySelector('.busy')).toBeNull();
     choose('Family car');
     expect(active().querySelector('.busy')?.textContent).toContain('Sending');
@@ -379,6 +488,19 @@ describe('Charging data age', () => {
     card.hass = hass;
     expect(root.querySelector('.charge')?.textContent).toContain('full at ');
   });
+  test('losing the charging sensor never turns a cached reading into live activity', () => {
+    const { hass, config, card, root } = mount();
+    const charging = hass.states['binary_sensor.vr3_ladt'];
+    charging.last_updated = new Date(Date.now() - 86400000).toISOString();
+    card.hass = hass;
+    expect(root.querySelector('.charge')?.textContent).toBe('Last reported charging');
+    charging.state = 'unavailable';
+    card.hass = hass;
+    expect(carDataAge(hass, config)).toBeUndefined();
+    expect(carGlance(hass, config).charging).toBe(false);
+    expect(root.querySelector('.charge')?.textContent).toBe('Last reported charging');
+    expect(root.querySelector('.car')?.classList.contains('charging')).toBe(false);
+  });
   test('labels stale charging without advertising it as current activity', () => {
     const { hass, config, card, root } = mount();
     const at = new Date(Date.now() - 15 * 3600000).toISOString();
@@ -457,6 +579,69 @@ describe('Wallbox readings alongside car telemetry', () => {
     hass.states['sensor.wallbox'].attributes.unit_of_measurement='kWh';expect(wallboxReading(hass,config)).toBeUndefined();
     hass.states['sensor.wallbox'].attributes.unit_of_measurement='kW';hass.states['sensor.wallbox'].state='10.2';hass.connection.connected=false;expect(wallboxReading(hass,config)).toBeUndefined();
   });
+  test('without a car charging sensor, Start waits for the same charger to exceed 100 W', async () => {
+    const {hass, config, calls} = fleet();
+    config.charger = 'sensor.wallbox';
+    delete config.entities!.charging;
+    delete hass.states['binary_sensor.vr3_ladt'];
+    const power = hass.states['sensor.wallbox'];
+    power.attributes.unit_of_measurement = 'W';
+    power.state = '0';
+    const card = document.createElement('flatwhite-tesla-card') as any;
+    card.setConfig(config); document.body.append(card); card.hass = hass;
+    const charge = card.shadowRoot.querySelectorAll('.action')[2];
+    charge.click();
+    await Promise.resolve(); await Promise.resolve();
+    charge.click();
+    expect(calls).toEqual([['button','press',{entity_id:'button.vr3_laden_start'}]]);
+    for (const state of ['unavailable', '99', '100', '101']) {
+      power.state = state;
+      card.hass = hass;
+      expect(charge.classList.contains('busy')).toBe(state !== '101');
+    }
+  });
+
+  test('without a car charging sensor, the assigned wallbox alone confirms stop', async () => {
+    const {hass, config, calls} = fleet();
+    config.charger = 'sensor.wallbox';
+    delete config.entities!.charging;
+    delete hass.states['binary_sensor.vr3_ladt'];
+    const card = document.createElement('flatwhite-tesla-card') as any;
+    card.setConfig(config); document.body.append(card); card.hass = hass;
+    const charge = card.shadowRoot.querySelectorAll('.action')[2];
+    charge.click(); charge.click();
+    await Promise.resolve(); await Promise.resolve();
+    expect(charge.textContent).toContain('Sending');
+    charge.click(); charge.click();
+    expect(calls).toEqual([['button','press',{entity_id:'button.vr3_laden_stopp'}]]);
+    hass.states['sensor.wallbox'].state = 'unavailable';
+    card.hass = hass;
+    expect(charge.textContent).toContain('Sending');
+    hass.states['sensor.wallbox'].state = '0';
+    card.hass = hass;
+    expect(charge.classList.contains('busy')).toBe(false);
+  });
+
+  test.each(['on', 'off', 'unavailable', 'unknown'])('stop waits for the active wallbox when the car initially reports %s', async initial => {
+    const {hass, config} = fleet();
+    if (initial !== 'off') config.charger = 'sensor.wallbox';
+    hass.states['binary_sensor.vr3_ladt'].state = initial;
+    const card = document.createElement('flatwhite-tesla-card') as any;
+    card.setConfig(config); document.body.append(card); card.hass = hass;
+    const charge = card.shadowRoot.querySelectorAll('.action')[2];
+    charge.click(); charge.click();
+    await Promise.resolve(); await Promise.resolve();
+    expect(charge.textContent).toContain('Sending');
+    hass.states['binary_sensor.vr3_ladt'].state = 'off';
+    card.hass = hass;
+    expect(charge.textContent).toContain('Sending');
+    for (const state of ['unavailable', '10200', '0']) {
+      hass.states['sensor.wallbox'].state = state;
+      card.hass = hass;
+      expect(charge.classList.contains('busy')).toBe(state !== '0');
+    }
+  });
+
   test('wallbox activity preserves old car values and age, with stop still targeting the car', async () => {
     const {hass,config,calls}=fleet();const card=document.createElement('flatwhite-tesla-card') as any;
     card.setConfig(config);document.body.append(card);card.hass=hass;const root=card.shadowRoot as ShadowRoot;

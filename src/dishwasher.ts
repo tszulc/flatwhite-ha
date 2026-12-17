@@ -10,6 +10,7 @@ import { photo as photoUrl, bindPhoto } from './photos';
 export const REFILL_WARNINGS=[{suffixes:['salt_nearly_empty','salt_lack','program_blocked_salt_lack'],label:'Salt'},{suffixes:['rinse_aid_nearly_empty','rinse_aid_lack'],label:'Rinse aid'}] as const;
 
 export interface DishwasherConfig {
+  photos?: string;
   type?: string;
   /** Entity prefix: "dishwasher" for sensor.dishwasher_operation_state etc. */
   prefix: string;
@@ -54,6 +55,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     if (!config.prefix) throw new Error('Set the dishwasher entity prefix, e.g. "dishwasher".');
     this.config = { ...config };
     this.build();
+    bindPhoto(this.nodes.product as HTMLImageElement, photoUrl('dishwasher.webp', config.photos), this.nodes.productFallback);
     this.update();
   }
   set hass(value: Hass) { this.data = value; this.update(); }
@@ -98,10 +100,9 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.nodes.salt.hidden = this.nodes.rinseAid.hidden = true;
     titles.append(this.nodes.name, this.nodes.status, this.nodes.detail, this.nodes.salt, this.nodes.rinseAid);
     this.nodes.door = el('span', 'chip');
-    const product = el('img', 'product');
-    const glyph = el('span', 'product-fallback');
+    const product = this.nodes.product = el('img', 'product');
+    const glyph = this.nodes.productFallback = el('span', 'product-fallback');
     glyph.append(icon('mdi:dishwasher'));
-    bindPhoto(product, photoUrl('dishwasher.webp'), glyph);
     product.alt = '';
     head.append(ring, titles, this.nodes.door);
     const stage = el('div', 'stage');

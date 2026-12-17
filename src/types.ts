@@ -4,6 +4,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''
 export function icon(name:string) { const e=document.createElement('ha-icon');e.setAttribute('icon',name);return e; }
 export function button(label:string, glyph:string, action:()=>void, cls='icon-button') {const e=el('button',cls);e.type='button';e.setAttribute('aria-label',label);e.title=label;e.append(icon(glyph));e.addEventListener('click',action);return e;}
 export function moreInfo(target:HTMLElement, id:string) {if(id)target.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));}
+export function validState(state?: string) { return !!state && state !== 'unknown' && state !== 'unavailable'; }
 export function readable(value?:string) {return !value||value==='unknown'||value==='unavailable'?'Unavailable':value.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());}
 export function connected(hass?:Hass) {return !!hass && hass.connection?.connected!==false;}
 export function emitError(target:HTMLElement, message:string) {target.dispatchEvent(new CustomEvent('hass-notification',{detail:{message},bubbles:true,composed:true}));}

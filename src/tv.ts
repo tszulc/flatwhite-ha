@@ -11,6 +11,7 @@ export const DEFAULT_SCREEN = { left: 0.833, top: 1.689, width: 98.333, height: 
  * (optional `daily` site serving latest.webp + history.json), power, volume, mute, source and play / pause.
  */
 export interface TvConfig {
+  photos?: string;
   type?: string;
   entity: string;
   name?: string;
@@ -45,6 +46,7 @@ export class FlatwhiteTvCard extends HTMLElement {
     if (!config.entity?.startsWith('media_player.')) throw new Error('Select the TV media player.');
     this.config = { ...config };
     this.build();
+    this.bindTvPhoto();
     this.update();
   }
   set hass(value: Hass) { this.data = value; this.update(); }
@@ -62,6 +64,34 @@ export class FlatwhiteTvCard extends HTMLElement {
     const dark = this.getAttribute('appearance') === 'dark';
     card.classList.toggle('dark', dark);
     card.classList.toggle('light', !dark);
+  }
+
+  private bindTvPhoto() {
+    const {frame, screen} = this.nodes;
+    const photo = this.nodes.photo as HTMLImageElement;
+    const url = photoUrl('tv.webp', this.config.photos);
+    const showPhoto = (on: boolean) => {
+      const box = this.config.screen ?? DEFAULT_SCREEN;
+      if (on && photo.getAttribute('src') !== url) photo.src = url;
+      if (!on) photo.removeAttribute('src');
+      photo.hidden = !on;
+      frame.classList.toggle('drawn', !on);
+      screen.style.left = on ? `${box.left}%` : '';
+      screen.style.top = on ? `${box.top}%` : '';
+      screen.style.width = on ? `${box.width}%` : '';
+      screen.style.height = on ? `${box.height}%` : '';
+    };
+    if (photo.dataset.photo === url) {
+      if (!photo.hidden) showPhoto(true);
+      return;
+    }
+    photo.dataset.photo = url;
+    photo.style.removeProperty('aspect-ratio');
+    // Seen before: lay the photo out at once in its remembered shape, so it can't change the card's height.
+    const ratio = knownRatio(url);
+    if (ratio) reserveBox(photo, ratio);
+    showPhoto(!!ratio);
+    void hasPhoto(url).then((ok) => { if (photo.dataset.photo === url) showPhoto(ok); });
   }
 
   private build() {
@@ -85,27 +115,11 @@ export class FlatwhiteTvCard extends HTMLElement {
     // The set: photo of the TV, with the daily illustration placed exactly over its screen.
     const set = el('div', 'set');
     // With tv.webp the illustration sits on the photo's screen; without it, on a drawn panel.
-    const frame = el('div', 'frame drawn');
-    const photo = el('img', 'photo');
+    const frame = this.nodes.frame = el('div', 'frame drawn');
+    const photo = this.nodes.photo = el('img', 'photo');
     photo.alt = '';
     photo.hidden = true;
-    const screen = el('div', 'screen');
-    const url = photoUrl('tv.webp');
-    const showPhoto = (on: boolean) => {
-      const box = this.config.screen ?? DEFAULT_SCREEN;
-      if (on && photo.getAttribute('src') !== url) photo.src = url;
-      if (!on) photo.removeAttribute('src');
-      photo.hidden = !on;
-      frame.classList.toggle('drawn', !on);
-      screen.style.left = on ? `${box.left}%` : '';
-      screen.style.top = on ? `${box.top}%` : '';
-      screen.style.width = on ? `${box.width}%` : '';
-      screen.style.height = on ? `${box.height}%` : '';
-    };
-    // Seen before: lay the photo out at once in its remembered shape, so it can't change the card's height.
-    const ratio = knownRatio(url);
-    if (ratio) { reserveBox(photo, ratio); showPhoto(true); }
-    void hasPhoto(url).then((ok) => { if (ok || ratio) showPhoto(ok); });
+    const screen = this.nodes.screen = el('div', 'screen');
     const art = el('img', 'art');
     art.alt = '';
     art.decoding = 'async';

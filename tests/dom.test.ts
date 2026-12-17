@@ -199,6 +199,63 @@ describe('Weather card: an identical update changes no DOM node', async () => {
     return { card, hass, root: card.shadowRoot as ShadowRoot };
   };
 
+  test('keeps forecasts during an outage and retries only the failed period', async () => {
+    const { card, hass } = await setup();
+    const calls: string[] = [];
+    hass.states['weather.home'].last_changed = 'refresh';
+    card.hass = { ...hass, callWS: async (msg: any) => {
+      calls.push(msg.service_data.type);
+      if (msg.service_data.type === 'daily') throw Error('offline');
+      return hass.callWS(msg);
+    }};
+    await settle();
+    expect(card.daily).toEqual(daily);
+    try {
+      setSystemTime(new Date(Date.now() + 6 * 60000));
+      card.hass = card.hass;
+      await settle();
+      expect(calls).toEqual(['daily','hourly','daily']);
+    } finally { setSystemTime(); }
+  });
+
+  test('late forecasts from a previous provider cannot replace the new ones', async () => {
+    const { card, hass } = await setup();
+    const old = Promise.withResolvers<any>();
+    hass.states['weather.home'].last_changed = 'old';
+    card.hass = { ...hass, callWS: () => old.promise };
+    card.setConfig({entity: 'weather.new'});
+    expect(card.daily).toEqual([]);
+    card.hass = { ...hass, states: { 'weather.new': hass.states['weather.home'] },
+      callWS: async () => ({response: {'weather.new': {forecast: daily}}}) };
+    await settle();
+    old.resolve({response: {'weather.home': {forecast: []}}});
+    await settle();
+    expect(card.daily).toEqual(daily);
+  });
+
+  test('an overnight outage rolls the cached range forward and never labels tomorrow Today', async () => {
+    const { card, hass, root } = await setup();
+    try {
+      setSystemTime(new Date(2026, 6, 1, 23, 55));
+      card.daily = [1, 2, 4].map(day => ({datetime:new Date(2026, 6, day, 12).toISOString(), temperature:day, templow:0}));
+      const offline = { ...hass, callWS: async () => { throw Error('offline'); } };
+      card.hass = offline;
+      expect(root.querySelector('.range')?.textContent).toContain('H 1°');
+      setSystemTime(new Date(2026, 6, 2, 0, 10));
+      hass.states['weather.home'].last_changed = 'overnight';
+      card.hass = offline;
+      await settle();
+      expect(root.querySelector('.range')?.textContent).toContain('H 2°');
+      expect(root.querySelector('.dname')?.textContent).toBe('Today');
+      setSystemTime(new Date(2026, 6, 3, 12));
+      card.hass = offline;
+      await settle();
+      expect(root.querySelector('.range')?.textContent).toBe('');
+      expect(root.querySelector('.dname')?.textContent).not.toBe('Today');
+      expect(root.querySelector('.day .dot')).toBeNull();
+    } finally { setSystemTime(); }
+  });
+
   test('with forecasts', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.day').length).toBe(6);
@@ -717,6 +774,97 @@ describe('Home card: an identical update changes no DOM node', async () => {
     root.querySelector<HTMLButtonElement>('[data-key="locks"] .activity-main')!.click();expect(shown).toBe('lock.front');
   });
 
+  test('two dashboards keep separate car photo folders on live updates', async () => {
+    const tag = define((await import('../src/tesla')).FlatwhiteTeslaCard);
+    const a = await setup(), b = await setup();
+    const car = { ...config, tesla: { prefix: 'example' } };
+    a.card.setConfig({ ...car, photos: '/local/custom/' });
+    b.card.setConfig(car);
+    const photo = (root: ShadowRoot) => root.querySelector(tag)?.shadowRoot?.querySelector('.car img')?.getAttribute('data-photo');
+    a.card.hass = again(a.hass);
+    b.card.hass = again(b.hass);
+    expect(photo(a.root)).toBe('/local/custom/car.webp');
+    expect(photo(b.root)).toBe('/local/flatwhite-home/photos/car.webp');
+    a.card.setConfig(car);
+    expect(photo(a.root)).toBe(photo(b.root));
+  });
+
+  test('a focused slider follows external volume changes after the user finishes', async () => {
+    const { card, hass, root } = await setup();
+    const slider = root.querySelector<HTMLInputElement>('.media-card input')!;
+    const calls: any[] = [];
+    const live = { ...hass, callService: async (...args: any[]) => { calls.push(args); } };
+    card.hass = live;
+    slider.focus();
+    slider.value = '80';
+    slider.dispatchEvent(new Event('input'));
+    slider.dispatchEvent(new Event('change'));
+    live.states['media_player.living'].attributes.volume_level = 0.1;
+    card.hass = again(live);
+    expect(root.activeElement === slider).toBe(true);
+    expect(slider.value).toBe('10');
+    expect(slider.style.getPropertyValue('--v')).toBe('10%');
+    slider.value = String(Number(slider.value) + 1);
+    slider.dispatchEvent(new Event('change'));
+    expect(calls.at(-1)[2].volume_level).toBe(0.11);
+  });
+
+  test.each(['pointerup', 'pointercancel'])('speaker selection stays fixed during a drag until %s', async end => {
+    const { card, hass, root } = await setup();
+    const id = 'media_player.kitchen';
+    const targets: string[] = [];
+    card.setConfig({ ...config, media: [...config.media, {entity:id, name:'Kitchen', room:'kitchen'}] });
+    card.hass = { ...hass, states: {...hass.states, [id]:ent(id,'playing',{volume_level:0.2,supported_features:4})},
+      callService: async (_domain:string, _service:string, data:any) => { targets.push(data.entity_id); } };
+    const slider = root.querySelector<HTMLInputElement>('.media-card input')!;
+    const kitchen = root.querySelector<HTMLButtonElement>(`.speaker[data-entity="${id}"]`)!;
+    slider.dispatchEvent(new PointerEvent('pointerdown', {pointerId:1, button:0}));
+    slider.dispatchEvent(new Event('input'));
+    window.dispatchEvent(new PointerEvent('pointerup', {pointerId:2}));
+    kitchen.click();
+    expect(kitchen.getAttribute('aria-checked')).toBe('false');
+    slider.value = '81';
+    slider.dispatchEvent(new Event('input'));
+    window.dispatchEvent(new PointerEvent(end, {pointerId:1}));
+    if (end === 'pointerup') slider.dispatchEvent(new Event('change'));
+    kitchen.click();
+    expect(kitchen.getAttribute('aria-checked')).toBe('true');
+    expect(slider.value).toBe('20');
+    expect(targets).toEqual(Array(end === 'pointerup' ? 2 : 1).fill('media_player.living'));
+  });
+
+  test('speaker selection controls playback, volume and player details', async () => {
+    const { card, hass, root } = await setup();
+    const id = 'media_player.kitchen';
+    const calls: unknown[] = [];
+    card.setConfig({ ...config, media: [...config.media, {entity:id, name:'Kitchen', room:'kitchen'}] });
+    const live = { ...hass, states: { ...hass.states, [id]: ent(id,'playing',{
+      media_title:'Song', supported_features:5, volume_level:0.2
+    }) }, callService: async (...args: unknown[]) => { calls.push(args); } };
+    card.hass = live;
+    const volume = root.querySelector<HTMLInputElement>('.media-card input')!;
+    expect(volume.style.getPropertyValue('--v')).toBe('30%');
+    volume.focus();
+    volume.value = '90';
+    volume.dispatchEvent(new Event('input'));
+    expect(calls.pop()).toEqual(['media_player','volume_set',{entity_id:'media_player.living',volume_level:0.9}]);
+    card.hass = again(live);
+    expect(volume.value).toBe('90');
+    root.querySelector<HTMLButtonElement>(`.speaker[data-entity="${id}"]`)!.click();
+    expect(volume.value).toBe('20');
+    expect(volume.style.getPropertyValue('--v')).toBe('20%');
+    expect(root.querySelector('.track-title')?.textContent).toBe('Song');
+    root.querySelector<HTMLButtonElement>('.play-button')!.click();
+    volume.value = '41';
+    volume.dispatchEvent(new Event('change'));
+    expect(calls).toEqual([['media_player','media_play_pause',{entity_id:id}],
+      ['media_player','volume_set',{entity_id:id,volume_level:0.41}]]);
+    let shown = '';
+    card.addEventListener('hass-more-info', (event: any) => { shown = event.detail.entityId; });
+    root.querySelector<HTMLButtonElement>('.open-player')!.click();
+    expect(shown).toBe(id);
+  });
+
   test('overview', async () => {
     const { card, hass, root } = await setup();
     expect(root.querySelectorAll('.room-row').length).toBe(2);
@@ -988,6 +1136,63 @@ describe('Appliance cards: an identical update changes no DOM node', async () =>
       ent('sensor.p1s_ams_1_tray_1', 'PLA', { color: '#ff0000ff', active: true, remain: 80, name: 'Bambu PLA' }),
     ])).toBe(0);
   });
+  test('standalone appliances switch folders and ignore late photos', async () => {
+    const original = globalThis.Image;
+    const probes = new Map<string, Probe>();
+    class Probe {
+      onload?: () => void;
+      set src(url: string) { probes.set(url, this); }
+    }
+    globalThis.Image = Probe as unknown as typeof Image;
+    try {
+      for (const [cls, config, name] of [
+        [(await import('../src/tv')).FlatwhiteTvCard, {entity:'media_player.tv'}, 'tv'],
+        [(await import('../src/printer')).FlatwhitePrinterCard, {prefix:'p1s'}, 'printer'],
+        [(await import('../src/vacuum')).FlatwhiteVacuumCard, {entity:'vacuum.robo'}, 'vacuum'],
+        [(await import('../src/dishwasher')).FlatwhiteDishwasherCard, {prefix:'dw'}, 'dishwasher'],
+      ] as const) {
+        const card = mount<any>(cls);
+        card.setConfig({...config, photos:'/first'});
+        card.setConfig({...config, photos:'/second'});
+        const img = card.shadowRoot.querySelector('img.product, img.photo');
+        probes.get(`/second/${name}.webp`)!.onload!();
+        await settle();
+        probes.get(`/first/${name}.webp`)!.onload!();
+        await settle();
+        expect(img.getAttribute('src')).toBe(`/second/${name}.webp`);
+        card.setConfig(config);
+        expect(img.dataset.photo).toBe(`/local/flatwhite-home/photos/${name}.webp`);
+      }
+    } finally { globalThis.Image = original; }
+  });
+
+  test('coffee logos refresh when folders change and ignore old image loads', async () => {
+    const { FlatwhiteCoffeeCard } = await import('../src/coffee');
+    const original = globalThis.Image;
+    const probes = new Map<string, Probe>();
+    class Probe {
+      onload?: () => void;
+      set src(url: string) { probes.set(url, this); }
+    }
+    globalThis.Image = Probe as unknown as typeof Image;
+    try {
+      const card = mount<any>(FlatwhiteCoffeeCard);
+      const folder = (photos: string) => card.setConfig({ entity: 'switch.micra', photos });
+      const logos = () => [...card.shadowRoot.querySelectorAll('header .maker, header h2')];
+      folder('/old');
+      folder('/new');
+      for (const [url, probe] of probes) if (url.startsWith('/old/')) probe.onload!();
+      await settle();
+      expect(logos()).toHaveLength(2);
+      for (const logo of logos()) expect(logo.textContent).toBeTruthy();
+      for (const [url, probe] of probes) if (url.startsWith('/new/')) probe.onload!();
+      await settle();
+      for (const logo of logos()) expect(logo.style.maskImage).toContain('/new/');
+      folder('/third');
+      for (const logo of logos()) expect(logo.textContent).toBeTruthy();
+    } finally { globalThis.Image = original; }
+  });
+
   test('La Marzocco', async () => {
     const { FlatwhiteCoffeeCard } = await import('../src/coffee');
     expect(await identical(FlatwhiteCoffeeCard, { entity: 'switch.micra' }, [ent('switch.micra', 'on')])).toBe(0);
