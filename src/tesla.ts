@@ -454,10 +454,10 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     this.busy = action.id;
     this.setError('');
     this.update();
-    // A sleeping car may already say 'off' while the charger is drawing power.
-    const wallbox = action.id === 'charge' && action.watch?.expected === 'off'
-      && this.data?.states[action.watch.entity]?.state === 'off'
-      ? wallboxReading(this.data, this.config)?.entity : undefined;
+    // If a charger was active at dispatch, wait for that charger to reach standby too.
+    const charger = action.id === 'charge' && action.watch?.expected === 'off' && this.data
+      ? wallboxReading(this.data, this.config) : undefined;
+    const wallbox = charger?.active ? charger.entity : undefined;
     try {
       await action.run();
       if (revision !== this.commandRevision) return;
